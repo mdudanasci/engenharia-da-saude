@@ -1,5 +1,5 @@
 /* =========================================================
-   Engenharia da Saúde · Gestão de Home Care
+   Engenharia de Saúde · Gestão de Home Care
    Técnicas de enfermagem · Pacientes · Escalas mensais
    ========================================================= */
 (function () {
@@ -306,8 +306,8 @@
     root.innerHTML = `<div class="auth-wrap">
       <div class="auth-card">
         <aside class="auth-side">
-          <img class="auth-logo" src="assets/favicon.png" alt="Engenharia da Saúde" />
-          <h1>Engenharia <em>da Saúde</em></h1>
+          <img class="auth-logo" src="assets/favicon.png" alt="Engenharia de Saúde" />
+          <h1>Engenharia <em>de Saúde</em></h1>
           <p>Gestão de home care, pacientes e escalas em um só lugar.</p>
           <ul class="auth-list">
             <li>${icon('users')} Pacientes em 12h ou 24h</li>
@@ -318,7 +318,7 @@
         </aside>
 
         <div class="auth-form">
-          <div class="auth-brand"><img src="assets/favicon.png" alt="" /> Engenharia da Saúde</div>
+          <div class="auth-brand"><img src="assets/favicon.png" alt="" /> Engenharia de Saúde</div>
           ${first ? '' : `<div class="auth-tabs">
             <button class="${isRegister ? '' : 'active'}" data-auth-mode="login">Entrar</button>
             <button class="${isRegister ? 'active' : ''}" data-auth-mode="register">Criar conta</button>
@@ -754,7 +754,7 @@
     return `
       ${pageHead({
         eyebrow: 'Painel de hoje',
-        title: `${greet}, ${esc(firstName)}. <em>Vamos cuidar?</em>`,
+        title: `${greet}, ${esc(firstName)}.`,
         sub: todays.length
           ? `${todays.length} plantão${todays.length === 1 ? '' : 's'} hoje · ${monthCount(ym)} plantões em ${monthLabel(ym).toLowerCase()}.`
           : `Escala de ${monthLabel(ym).toLowerCase()} pronta para receber os plantões.`,
@@ -2592,7 +2592,7 @@
         <button class="btn btn-danger btn-block" data-action="reset-data">${icon('trash')} Restaurar dados de exemplo</button>
       </div>`;
     openModal({
-      title: 'Configurações e backup', subtitle: 'Engenharia da Saúde · versão 2.0', iconName: 'settings', body,
+      title: 'Configurações e backup', subtitle: 'Engenharia de Saúde · versão 2.0', iconName: 'settings', body,
       foot: `<button class="btn btn-ghost" data-action="close-modal">Fechar</button>`
     });
   }
