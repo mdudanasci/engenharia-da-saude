@@ -1,4 +1,4 @@
-# Engenharia da Saúde · Gestão de Home Care
+# Engenharia de Saúde · Gestão de Home Care
 
 **Site publicado:** https://mdudanasci.github.io/engenharia-da-saude/
 **Repositório:** https://github.com/mdudanasci/engenharia-da-saude
@@ -123,4 +123,4 @@ engenharia-da-saude/
 └── Parar servidor.bat
 ```
 
-© Engenharia da Saúde · Home Care
+© Engenharia de Saúde · Home Care
