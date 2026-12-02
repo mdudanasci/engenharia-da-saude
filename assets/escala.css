@@ -425,3 +425,10 @@ table.excel .ex-corner { position: sticky; left: 0; z-index: 4; background: #f7f
 @media (max-width: 900px) {
   .ex-del, .ex-rownum .ex-del { opacity: .55; }
 }
+/* ---------- nuvem: bloco de configuracao ---------- */
+.sql-box {
+  margin-top: 8px; padding: 10px 12px; background: #fdfaf6; border: 1px solid var(--line-soft);
+  border-radius: 10px; font-family: ui-monospace, Consolas, monospace; font-size: 10px;
+  line-height: 1.55; white-space: pre-wrap; color: var(--ink-2);
+  overflow-x: auto; max-height: 220px;
+}
