@@ -6,6 +6,7 @@
   'use strict';
 
   const KEY = 'engenhariaSaude.admin.v2';
+  const CLOUD_KEY = 'engenhariaSaude.cloud.v1';
 
   const MODALITY = {
     '12h': { label: '12 horas', short: '12h', techs: 2, desc: '2 técnicas por dia · cobertura de 12h' },
@@ -209,11 +210,117 @@
 
   function save() {
     try {
+      state.data.updatedAt = new Date().toISOString();
       localStorage.setItem(KEY, JSON.stringify(state.data));
+      if (cloudOn() && !cloudApplying) cloudPush();
       return true;
     } catch (err) {
       toast('Não foi possível salvar. O armazenamento do navegador está cheio.', 'error');
       return false;
+    }
+  }
+
+  function saveLocalOnly() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state.data));
+      return true;
+    } catch (err) { return false; }
+  }
+
+  /* ---------------- Nuvem (Supabase) ---------------- */
+  let cloudTimer = null;
+  let cloudBusy = false;
+  let cloudApplying = false;
+
+  function cloudConfig() {
+    try { return JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null'); } catch (err) { return null; }
+  }
+  function saveCloudConfig(cfg) {
+    try { localStorage.setItem(CLOUD_KEY, JSON.stringify(cfg)); } catch (err) { /* ignora */ }
+  }
+  function cloudOn() {
+    const c = cloudConfig();
+    return !!(c && c.enabled && c.url && c.key);
+  }
+  function cloudUrl() {
+    const c = cloudConfig();
+    return (c?.url || '').replace(/\/+$/, '');
+  }
+  function cloudHeaders() {
+    const c = cloudConfig();
+    return { apikey: c.key, Authorization: `Bearer ${c.key}`, 'Content-Type': 'application/json' };
+  }
+
+  function cloudPush() {
+    if (!cloudOn()) return;
+    clearTimeout(cloudTimer);
+    cloudTimer = setTimeout(async () => {
+      if (cloudBusy) return;
+      cloudBusy = true;
+      try {
+        const stamp = state.data.updatedAt || new Date().toISOString();
+        const res = await fetch(`${cloudUrl()}/rest/v1/app_state`, {
+          method: 'POST',
+          headers: { ...cloudHeaders(), Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify({ id: 1, data: state.data, updated_at: stamp })
+        });
+        if (!res.ok) throw new Error(await res.text());
+        updateCloudIndicator();
+      } catch (err) {
+        console.warn('Falha ao enviar para a nuvem', err);
+        updateCloudIndicator(true);
+      } finally {
+        cloudBusy = false;
+      }
+    }, 1200);
+  }
+
+  async function cloudPull(silent) {
+    if (!cloudOn()) return false;
+    try {
+      const res = await fetch(`${cloudUrl()}/rest/v1/app_state?id=eq.1&select=data,updated_at`, { headers: cloudHeaders() });
+      if (!res.ok) throw new Error(await res.text());
+      const rows = await res.json();
+      const row = rows[0];
+      if (!row || !row.data || !row.data.patients) return true;
+      const remoteTs = row.updated_at || '';
+      const localTs = state.data.updatedAt || '';
+      if (remoteTs && remoteTs > localTs) {
+        cloudApplying = true;
+        state.data = row.data;
+        if (!state.data.sheet || !Array.isArray(state.data.sheet.columns)) state.data.sheet = defaultSheet();
+        state.data.updatedAt = remoteTs;
+        saveLocalOnly();
+        render();
+        cloudApplying = false;
+        if (!silent) toast('Dados atualizados pela equipe.', 'info');
+      }
+      updateCloudIndicator();
+      return true;
+    } catch (err) {
+      console.warn('Falha ao ler da nuvem', err);
+      updateCloudIndicator(true);
+      return false;
+    }
+  }
+
+  async function cloudTest() {
+    try {
+      const res = await fetch(`${cloudUrl()}/rest/v1/app_state?select=id&limit=1`, { headers: cloudHeaders() });
+      return res.ok;
+    } catch (err) { return false; }
+  }
+
+  function updateCloudIndicator(error) {
+    const label = document.querySelector('.side-foot span:nth-child(2)');
+    const dot = document.querySelector('.save-dot');
+    if (!label) return;
+    if (cloudOn()) {
+      label.textContent = error ? 'Nuvem conectada · sem resposta agora' : 'Nuvem conectada · dados compartilhados';
+      if (dot) { dot.style.background = error ? 'var(--yellow)' : 'var(--blue)'; }
+    } else {
+      label.textContent = 'Dados salvos neste navegador';
+      if (dot) dot.style.background = 'var(--green)';
     }
   }
 
@@ -423,6 +530,7 @@
     $('.app').hidden = false;
     render();
     toast(`Bem-vinda, ${esc(user.name.split(' ')[0])}!`);
+    if (cloudOn()) cloudPull(true);
   }
 
   function logout() {
@@ -2295,6 +2403,76 @@
     });
   }
 
+  function cloudSettingsHTML() {
+    const c = cloudConfig() || {};
+    const on = cloudOn();
+    return `<div class="detail-block">
+      <h4>Nuvem · dados compartilhados</h4>
+      <p class="page-sub" style="margin-bottom:8px">Conecte um projeto Supabase (grátis) para toda a equipe ver e editar os mesmos dados em qualquer navegador.</p>
+      <div class="form-grid">
+        <div class="field full"><label>Project URL</label><input id="cloudUrl" value="${esc(c.url || '')}" placeholder="https://xxxx.supabase.co" /></div>
+        <div class="field full"><label>Anon key</label><input id="cloudKey" value="${esc(c.key || '')}" placeholder="eyJhbGciOi..." /></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
+        <button class="btn btn-primary btn-sm" data-action="cloud-connect">${icon('check')} ${on ? 'Salvar conexão' : 'Conectar'}</button>
+        ${on ? `<button class="btn btn-ghost btn-sm" data-action="cloud-sync">${icon('upload')} Sincronizar agora</button>
+                <button class="btn btn-ghost btn-sm" data-action="cloud-disconnect">Desconectar</button>` : ''}
+        <span class="sum-pill" style="margin-left:auto">${on ? '<span class="pdot" style="background:#2a86d8"></span> Conectada' : 'Desconectada'}</span>
+      </div>
+      <details style="margin-top:12px">
+        <summary style="cursor:pointer;font-size:11.5px;font-weight:700;color:var(--muted)">Como preparar o banco (SQL)</summary>
+        <pre class="sql-box">create table if not exists app_state (
+  id int primary key,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table app_state enable row level security;
+create policy "app_state_select" on app_state for select using (true);
+create policy "app_state_write" on app_state for all using (true) with check (true);
+insert into app_state (id, data) values (1, '{}'::jsonb)
+on conflict (id) do nothing;</pre>
+      </details>
+    </div>`;
+  }
+
+  async function cloudSyncNow() {
+    const ok = await cloudPull(false);
+    if (!ok) { toast('Sem conexão com a nuvem agora.', 'error'); return; }
+    save();
+    toast('Dados sincronizados.');
+  }
+
+  async function connectCloud() {
+    const url = ($('#cloudUrl')?.value || '').trim().replace(/\/+$/, '');
+    const key = ($('#cloudKey')?.value || '').trim();
+    if (!/^https:\/\/.+\.supabase\.co$/.test(url) || key.length < 20) {
+      toast('Informe a URL (https://...supabase.co) e a anon key do projeto.', 'error');
+      return;
+    }
+    saveCloudConfig({ url, key, enabled: true });
+    const ok = await cloudTest();
+    if (!ok) {
+      toast('Não consegui acessar a tabela. Confira a URL/chave e rode o SQL de criação.', 'error');
+      updateCloudIndicator(true);
+      return;
+    }
+    await cloudPull(true);
+    save();
+    updateCloudIndicator();
+    closeModal();
+    render();
+    toast('Nuvem conectada! Os dados agora são compartilhados.');
+  }
+
+  function disconnectCloud() {
+    const c = cloudConfig() || {};
+    saveCloudConfig({ ...c, enabled: false });
+    updateCloudIndicator();
+    closeModal();
+    render();
+    toast('Nuvem desconectada. Os dados voltam a ficar somente neste navegador.', 'info');
+  }
+
   /* ---------- Paciente ---------- */
   function openPatientForm(p) {
     const isEdit = !!p;
@@ -2783,6 +2961,8 @@
           <div><span>Espaço utilizado</span><b>${(bytes / 1024).toFixed(1)} KB</b></div>
         </div>
       </div>
+      ${cloudSettingsHTML()}
+
       <p class="page-sub" style="margin-top:14px">Os dados ficam salvos apenas neste navegador. Faça um backup antes de limpar o histórico ou trocar de computador.</p>
       <div class="detail-block">
         <h4>Pessoas com acesso</h4>
@@ -3110,6 +3290,9 @@
     'open-notifications': () => openNotifications(),
     'open-profile': () => openProfile(),
     'logout': () => logout(),
+    'cloud-connect': () => connectCloud(),
+    'cloud-disconnect': () => disconnectCloud(),
+    'cloud-sync': () => cloudSyncNow(),
     'close-modal': () => closeModal(),
     'backup-json': () => backupJSON(),
     'import-json': () => importJSON(),
@@ -3173,6 +3356,7 @@
     const pCount = $('#navPatientCount'); if (pCount) pCount.textContent = state.data.patients.length;
     const tCount = $('#navTechCount'); if (tCount) tCount.textContent = state.data.technicians.length;
     const nCount = $('#navNotebookCount'); if (nCount) nCount.textContent = (state.data.sheet?.rows || []).length;
+    updateCloudIndicator();
 
     const me = sessionUser();
     const chip = $('.user-chip');
@@ -3350,7 +3534,12 @@
   if (sessionUser()) {
     $('.app').hidden = false;
     render();
+    if (cloudOn()) cloudPull(true);
   } else {
     renderAuth();
   }
+
+  setInterval(() => {
+    if (cloudOn() && sessionUser() && document.visibilityState === 'visible') cloudPull(true);
+  }, 20000);
 })();
