@@ -99,3 +99,16 @@
   .auth-card { border-radius: 20px; }
   .auth-form { padding: 22px 16px 20px; }
 }
+
+/* ---------- mostrar/ocultar senha e link de cadastro ---------- */
+.pass-wrap { position: relative; display: flex; align-items: center; }
+.pass-wrap input { padding-right: 42px; }
+.pass-toggle {
+  position: absolute; right: 5px; width: 32px; height: 32px; border-radius: 8px;
+  display: grid; place-items: center; color: var(--muted-2); transition: background .15s, color .15s;
+}
+.pass-toggle:hover { background: var(--cream-2); color: var(--ink); }
+.pass-toggle svg { width: 17px; height: 17px; }
+.auth-switch { margin-top: 12px; font-size: 11.8px; color: var(--muted); text-align: center; }
+.auth-switch button { font-weight: 800; color: var(--pink); font-size: 11.8px; }
+.auth-switch button:hover { text-decoration: underline; text-underline-offset: 3px; }
