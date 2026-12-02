@@ -78,9 +78,13 @@ table.sheet th.col-count { width: 68px; }
 table.sheet th.col-money { width: 88px; }
 table.sheet th.col-obs { width: 100px; }
 table.sheet .col-num { position: sticky; left: 0; z-index: 2; text-align: center; color: var(--muted-2); font-weight: 700; }
-table.sheet .col-tech { position: sticky; left: 42px; z-index: 2; }
-table.sheet thead .col-num, table.sheet thead .col-tech { z-index: 5; }
-table.sheet tfoot .col-num, table.sheet tfoot .col-tech { z-index: 4; }
+table.sheet .col-patient { position: sticky; left: 0; z-index: 2; width: 190px; min-width: 190px; background: #fff; }
+table.sheet .col-tech { position: sticky; left: 190px; z-index: 2; }
+table.sheet thead .col-patient, table.sheet thead .col-tech { z-index: 5; }
+table.sheet tfoot .col-patient, table.sheet tfoot .col-tech { z-index: 4; }
+.col-patient .who { max-width: 165px; }
+.col-patient .who small.sub { color: var(--pink); font-weight: 700; margin-top: 1px; }
+table.sheet th.col-patient { width: 190px; min-width: 190px; }
 .col-tech { padding-left: 10px !important; }
 .col-tech .who { max-width: 170px; }
 .col-tech .who strong { font-size: 11.9px; }
