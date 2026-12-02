@@ -319,31 +319,44 @@
 
         <div class="auth-form">
           <div class="auth-brand"><img src="assets/favicon.png" alt="" /> Engenharia de Saúde</div>
-          ${first ? '' : `<div class="auth-tabs">
-            <button class="${isRegister ? '' : 'active'}" data-auth-mode="login">Entrar</button>
-            <button class="${isRegister ? 'active' : ''}" data-auth-mode="register">Criar conta</button>
-          </div>`}
-          <h2>${first ? 'Crie a conta de administração' : isRegister ? 'Criar sua conta' : 'Bem-vinda de volta'}</h2>
+          <h2>${first ? 'Crie a conta de administração' : isRegister ? 'Criar conta' : 'Entrar na sua conta'}</h2>
           <p class="auth-sub">${first
             ? 'Este é o primeiro acesso neste navegador. A conta criada será a administradora.'
-            : isRegister ? 'Preencha seus dados para acessar o sistema.'
-            : 'Entre com seu e-mail e senha para continuar.'}</p>
+            : isRegister ? 'Preencha seus dados para criar o acesso.'
+            : 'Entre com seu e-mail e senha.'}</p>
           ${message ? `<div class="auth-alert">${esc(message)}</div>` : ''}
 
           <form class="auth-form-el" id="authForm" data-mode="${mode}" novalidate>
             ${isRegister ? `<div class="field"><label>Nome completo</label><input name="name" autocomplete="name" placeholder="Seu nome completo" /></div>` : ''}
+            ${isRegister ? `<div class="field"><label>CPF</label><input name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" /></div>` : ''}
+            ${isRegister ? `<div class="field"><label>Telefone</label><input name="phone" autocomplete="tel" placeholder="(51) 99999-9999" /></div>` : ''}
             <div class="field"><label>E-mail</label><input name="email" type="email" autocomplete="email" placeholder="voce@empresa.com" /></div>
             ${isRegister ? `<div class="field"><label>Função</label><select name="role">
                 <option value="Administração">Administração</option>
                 <option value="Coordenação">Coordenação</option>
                 <option value="Técnica(o) de enfermagem">Técnica(o) de enfermagem</option>
-              </select></div>
-              <div class="field"><label>Telefone</label><input name="phone" placeholder="(51) 99999-9999" /></div>` : ''}
-            <div class="field"><label>Senha</label><input name="password" type="password" autocomplete="${isRegister ? 'new-password' : 'current-password'}" placeholder="mínimo 6 caracteres" /></div>
-            ${isRegister ? `<div class="field"><label>Confirmar senha</label><input name="password2" type="password" autocomplete="new-password" placeholder="repita a senha" /></div>` : ''}
+              </select></div>` : ''}
+            <div class="field">
+              <label>Senha</label>
+              <div class="pass-wrap">
+                <input name="password" type="password" autocomplete="${isRegister ? 'new-password' : 'current-password'}" placeholder="mínimo 6 caracteres" />
+                <button type="button" class="pass-toggle" data-pass-toggle aria-label="Mostrar senha">${icon('eye')}</button>
+              </div>
+            </div>
+            ${isRegister ? `<div class="field">
+              <label>Confirmar senha</label>
+              <div class="pass-wrap">
+                <input name="password2" type="password" autocomplete="new-password" placeholder="repita a senha" />
+                <button type="button" class="pass-toggle" data-pass-toggle aria-label="Mostrar senha">${icon('eye')}</button>
+              </div>
+            </div>` : ''}
             <label class="check-row auth-remember"><input type="checkbox" name="remember" checked /> Manter conectado neste dispositivo</label>
             <button class="btn btn-primary btn-lg btn-block" type="submit">${first ? 'Criar conta e entrar' : isRegister ? 'Criar conta' : 'Entrar'}</button>
           </form>
+
+          ${first ? '' : `<div class="auth-switch">${isRegister ? 'Já tem uma conta?' : 'Ainda não tem cadastro?'}
+            <button type="button" data-auth-mode="${isRegister ? 'login' : 'register'}">${isRegister ? 'Entrar' : 'Fazer cadastro'}</button>
+          </div>`}
 
           <div class="auth-note">${icon('shield')} Acesso local: as contas e os dados ficam salvos neste navegador. A senha é guardada de forma criptografada.</div>
         </div>
@@ -359,6 +372,11 @@
 
     const form = $('#authForm', root);
     if (!form) return;
+
+    const cpfInput = form.querySelector('[name="cpf"]');
+    if (cpfInput) cpfInput.addEventListener('input', () => { cpfInput.value = maskCPF(cpfInput.value); });
+    const phoneInput = form.querySelector('[name="phone"]');
+    if (phoneInput) phoneInput.addEventListener('input', () => { phoneInput.value = maskPhone(phoneInput.value); });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const mode = form.dataset.mode;
@@ -389,7 +407,7 @@
       const user = {
         id: uid('u_'), name: data.name.trim(), email,
         role: users.length === 0 ? 'Administração' : (data.role || 'Técnica(o) de enfermagem'),
-        phone: data.phone || '', coren: '', salt, hash, createdAt: new Date().toISOString()
+        cpf: data.cpf || '', phone: data.phone || '', coren: '', salt, hash, createdAt: new Date().toISOString()
       };
       users.push(user);
       if (!saveUsers(users)) return;
@@ -424,6 +442,7 @@
       <div class="form-grid">
         ${field('name', 'Nome completo', { value: u.name, full: true, required: true })}
         ${field('role', 'Função', { value: u.role, options: ['Administração', 'Coordenação', 'Técnica(o) de enfermagem'] })}
+        ${field('cpf', 'CPF', { value: u.cpf, placeholder: '000.000.000-00' })}
         ${field('phone', 'Telefone', { value: u.phone, placeholder: '(51) 99999-9999' })}
         ${field('coren', 'COREN/RS', { value: u.coren, placeholder: 'Opcional' })}
         ${field('email', 'E-mail de acesso', { value: u.email, type: 'email', full: true, required: true })}
@@ -439,7 +458,13 @@
       foot: `<button class="btn btn-danger" data-action="logout">${icon('x')} Sair da conta</button>
              <span class="spacer"></span>
              <button class="btn btn-ghost" data-action="close-modal">Cancelar</button>
-             <button class="btn btn-primary" type="submit" form="formProfile">${icon('check')} Salvar</button>`
+             <button class="btn btn-primary" type="submit" form="formProfile">${icon('check')} Salvar</button>`,
+      onMount(overlay) {
+        const cpf = overlay.querySelector('[name="cpf"]');
+        if (cpf) cpf.addEventListener('input', () => { cpf.value = maskCPF(cpf.value); });
+        const phone = overlay.querySelector('[name="phone"]');
+        if (phone) phone.addEventListener('input', () => { phone.value = maskPhone(phone.value); });
+      }
     });
   }
 
@@ -472,6 +497,7 @@
 
     updated.name = f.name;
     updated.role = f.role;
+    updated.cpf = f.cpf;
     updated.phone = f.phone;
     updated.coren = f.coren;
     updated.email = email;
@@ -595,9 +621,8 @@
 
   const getTech = (id) => state.data.technicians.find((t) => t.id === id);
   const getPatient = (id) => state.data.patients.find((p) => p.id === id);
-  if (!state.scalePatientId || !getPatient(state.scalePatientId)) {
-    state.scalePatientId = state.data.patients[0]?.id || null;
-  }
+  if (!state.scalePatientId) state.scalePatientId = 'all';
+  if (state.scalePatientId !== 'all' && !getPatient(state.scalePatientId)) state.scalePatientId = 'all';
 
   const monthShifts = (ym) => state.data.shifts.filter((s) => s.date.startsWith(ym));
   const patientMonthShifts = (pid, ym) => state.data.shifts.filter((s) => s.patientId === pid && s.date.startsWith(ym));
@@ -762,7 +787,9 @@
                   <button class="btn btn-primary" data-action="new-technician">${icon('plus')} Nova técnica</button>`
       })}
 
-      <div class="grid grid-4">${kpiHTML}</div>
+      <div class="grid grid-dash">${calendarCard()}${datesCard()}</div>
+
+      <div class="grid grid-4 mt-16">${kpiHTML}</div>
 
       <div class="grid grid-dash mt-16">
         <section class="card">
@@ -778,8 +805,6 @@
           <div class="card-body">${donutHTML}</div>
         </section>
       </div>
-
-      <div class="grid grid-dash mt-16">${calendarCard()}${datesCard()}</div>
 
       <div class="grid grid-dash mt-16">
         <section class="card">
@@ -940,7 +965,187 @@
   /* =========================================================
      ESCALAS — planilha mensal por paciente
      ========================================================= */
+  /* =========================================================
+     ESCALAS — planilha geral (pacientes na primeira coluna)
+     ========================================================= */
   function viewScales() {
+    const d = state.data;
+    const activePatients = d.patients.filter((p) => p.status === 'ativo');
+    if (!activePatients.length) {
+      return `${pageHead({ eyebrow: 'Controle de escalas', title: 'Escalas <em>do mês</em>', sub: 'Cadastre um paciente para começar a montar a escala.', actions: `<button class="btn btn-primary" data-action="new-patient">${icon('plus')} Novo paciente</button>` })}
+        <section class="card">${emptyState({ iconName: 'users', title: 'Nenhum paciente cadastrado', text: 'Cadastre o primeiro paciente para lançar os plantões da equipe.' })}</section>`;
+    }
+
+    const all = state.scalePatientId === 'all';
+    const selected = all ? null : (getPatient(state.scalePatientId) || activePatients[0]);
+    const patients = all ? activePatients : [selected];
+    const ym = state.month;
+    const dim = daysInMonth(ym);
+    const isCurrent = ym === ymOf(todayISO());
+
+    if (!all) state.scalePatientId = selected.id;
+
+    const dayMeta = [];
+    for (let day = 1; day <= dim; day++) {
+      const iso = `${ym}-${pad2(day)}`;
+      const dow = new Date(iso + 'T12:00:00').getDay();
+      dayMeta.push({ day, iso, dow, weekend: dow === 0 || dow === 6, today: iso === todayISO() });
+    }
+
+    const groups = patients.map((p) => {
+      const rows = scaleRows(p, ym);
+      return {
+        patient: p, rows,
+        count: rows.reduce((n, r) => n + r.count, 0),
+        cost: rows.reduce((n, r) => n + r.total, 0)
+      };
+    });
+
+    const totalRows = groups.reduce((n, g) => n + g.rows.length, 0);
+    const totalCount = groups.reduce((n, g) => n + g.count, 0);
+    const totalCost = groups.reduce((n, g) => n + g.cost, 0);
+    const dayTotals = dayMeta.map((m) => groups.reduce((n, g) => n + g.rows.reduce((s, r) => s + weight(r.byDay[m.iso]), 0), 0));
+
+    const headCells = dayMeta.map((m) => `<th class="day-th ${m.weekend ? 'weekend' : ''} ${m.today ? 'today' : ''}">
+        <span class="dnum">${pad2(m.day)}</span><span class="dwk">${WEEKDAYS[m.dow]}</span>
+      </th>`).join('');
+
+    const body = groups.map((g) => {
+      const p = g.patient;
+      const required = MODALITY[p.modality]?.techs || 2;
+      const teamSize = (p.technicianIds || []).length;
+      const span = Math.max(1, g.rows.length);
+      const patientCell = `<td class="col-patient" rowspan="${span}">
+          <div class="cell-person">${avatar(p.name, 'sm')}
+            <span class="who">
+              <strong title="${esc(p.name)}">${esc(p.name)}</strong>
+              <small>${MODALITY[p.modality]?.short || ''} · ${teamSize}/${required} técnicas</small>
+              <small class="sub">${g.count} plantões · ${money(g.cost)}</small>
+            </span>
+          </div>
+        </td>`;
+
+      if (!g.rows.length) {
+        const emptyDays = dayMeta.map((m) => `<td class="day-td ${m.weekend ? 'weekend' : ''} ${m.today ? 'today' : ''}"></td>`).join('');
+        return `<tr class="row-empty">
+          ${patientCell}
+          <td class="col-tech">—</td>
+          <td class="col-coren">—</td>
+          <td class="col-count">0</td>
+          <td class="col-money">—</td>
+          <td class="col-money total">${money(0)}</td>
+          <td class="col-obs"></td>
+          ${emptyDays}
+        </tr>`;
+      }
+
+      return g.rows.map((r, i) => {
+        const days = dayMeta.map((m) => {
+          const shift = r.byDay[m.iso];
+          const s = SHIFTS[shift];
+          return `<td class="day-td ${m.weekend ? 'weekend' : ''} ${m.today ? 'today' : ''}">
+            <button class="shift-cell ${shift ? 'on ' + (shift === '24' ? 's24' : shift) : ''}" data-action="toggle-shift" data-tech="${r.tech.id}" data-patient="${p.id}" data-date="${m.iso}"
+              title="${esc(r.tech.name)} · ${fmtDate(m.iso)}${s ? ` · ${s.label} (${s.time})` : ' · clique para lançar plantão'}">${shift ? s.short : ''}</button>
+          </td>`;
+        }).join('');
+
+        return `<tr>
+          ${i === 0 ? patientCell : ''}
+          <td class="col-tech">
+            <div class="cell-person">${avatar(r.tech.name, 'sm')}<span class="who"><strong title="${esc(r.tech.name)}">${esc(r.tech.name)}</strong><small>${esc(r.tech.role || '')}</small></span></div>
+          </td>
+          <td class="col-coren">${esc(r.tech.coren || '—')}</td>
+          <td class="col-count"><b>${r.count}</b></td>
+          <td class="col-money">${money(r.tech.shiftValue)}</td>
+          <td class="col-money total">${money(r.total)}</td>
+          <td class="col-obs">${r.tech.notes ? `<span class="tag">${esc(r.tech.notes)}</span>` : ''}</td>
+          ${days}
+        </tr>`;
+      }).join('');
+    }).join('');
+
+    const current = selected || null;
+    const required = current ? (MODALITY[current.modality]?.techs || 2) : 0;
+    const teamSize = current ? (current.technicianIds || []).length : 0;
+
+    return `
+      ${pageHead({
+        eyebrow: 'Controle de escalas',
+        title: 'Escalas <em>do mês</em>',
+        sub: 'Planilha geral com os pacientes na primeira coluna. Clique nas células para lançar os plantões.',
+        actions: `<button class="btn btn-ghost" data-action="import-sheet">${icon('upload')} Importar da planilha</button>
+                  <button class="btn btn-primary" data-action="export-scale">${icon('download')} Exportar escala</button>`
+      })}
+
+      <div class="scale-toolbar">
+        <label class="scale-patient">
+          <span class="sp-label">Paciente</span>
+          <select id="scalePatient">
+            <option value="all" ${all ? 'selected' : ''}>Todos os pacientes</option>
+            ${activePatients.map((p) => `<option value="${p.id}" ${selected?.id === p.id ? 'selected' : ''}>${esc(p.name)} · ${MODALITY[p.modality]?.short || ''}</option>`).join('')}
+          </select>
+        </label>
+
+        <div class="month-nav">
+          <button class="icon-btn tiny-nav prev" data-action="month-prev" title="Mês anterior">${icon('chevron')}</button>
+          <strong>${monthLabel(ym)}</strong>
+          <button class="icon-btn tiny-nav next" data-action="month-next" title="Próximo mês">${icon('chevron')}</button>
+          ${isCurrent ? '' : `<button class="btn btn-ghost btn-sm" data-action="month-today">Hoje</button>`}
+        </div>
+
+        <span class="spacer"></span>
+        ${current ? modalityPill(current.modality) : `<span class="sum-pill">${groups.length} paciente(s)</span>`}
+        ${current ? `<button class="btn btn-ghost btn-sm" data-action="edit-patient" data-id="${current.id}">${icon('users')} Equipe ${teamSize}/${required}</button>` : ''}
+      </div>
+
+      <div class="summary-bar" style="margin-bottom:14px">
+        <span class="sum-pill"><b>${totalRows}</b> técnica(s) na escala</span>
+        <span class="sum-pill"><span class="pdot" style="background:#2a86d8"></span> <b>${totalCount}</b> plantões</span>
+        <span class="sum-pill"><span class="pdot" style="background:#1fa85a"></span> <b>${money(totalCost)}</b> em valores</span>
+        ${current && teamSize !== required ? `<span class="sum-pill warn-pill">${icon('alert')} equipe incompleta: ${teamSize} de ${required}</span>` : ''}
+      </div>
+
+      <div class="sheet-card">
+        <div class="sheet-scroll">
+          <table class="sheet">
+            <thead>
+              <tr>
+                <th class="col-patient">Paciente</th>
+                <th class="col-tech">Profissional</th>
+                <th class="col-coren">COREN/RS</th>
+                <th class="col-count">Plantões</th>
+                <th class="col-money">Valor</th>
+                <th class="col-money">Total</th>
+                <th class="col-obs">OBS</th>
+                ${headCells}
+              </tr>
+            </thead>
+            <tbody>${body}</tbody>
+            <tfoot>
+              <tr>
+                <td class="col-patient">Total do mês</td>
+                <td class="col-tech"></td>
+                <td class="col-coren"></td>
+                <td class="col-count">${totalCount}</td>
+                <td class="col-money"></td>
+                <td class="col-money total">${money(totalCost)}</td>
+                <td class="col-obs"></td>
+                ${dayTotals.map((n, i) => `<td class="day-td ${dayMeta[i].weekend ? 'weekend' : ''}">${n || ''}</td>`).join('')}
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="sheet-legend">
+        <span class="legend-item"><i class="lg-chip D">D</i> Diurno · 07h–19h</span>
+        <span class="legend-item"><i class="lg-chip N">N</i> Noturno · 19h–07h</span>
+        <span class="legend-item"><i class="lg-chip s24">24</i> 24 horas (conta 2 plantões)</span>
+        <span class="legend-hint">${icon('sparkles')} Clique na célula: D → N → 24h → limpar</span>
+      </div>`;
+  }
+
+  function viewScalesSingle() {
     const d = state.data;
     const patients = d.patients.filter((p) => p.status === 'ativo');
     const patient = getPatient(state.scalePatientId) || patients[0];
@@ -2480,7 +2685,7 @@
       onConfirm() {
         state.data.patients = state.data.patients.filter((x) => x.id !== id);
         state.data.shifts = state.data.shifts.filter((s) => s.patientId !== id);
-        if (state.scalePatientId === id) state.scalePatientId = state.data.patients[0]?.id || null;
+        if (state.scalePatientId === id) state.scalePatientId = 'all';
         log('alert', `Paciente <strong>${esc(p.name)}</strong> removido.`);
         save(); closeModal(); render(); toast('Paciente excluído.', 'info');
       }
@@ -2525,7 +2730,7 @@
       onConfirm() {
         state.data.patients = state.data.patients.filter((p) => !ids.has(p.id));
         state.data.shifts = state.data.shifts.filter((s) => !ids.has(s.patientId));
-        if (ids.has(state.scalePatientId)) state.scalePatientId = state.data.patients[0]?.id || null;
+        if (ids.has(state.scalePatientId)) state.scalePatientId = 'all';
         state.selectedPatients.clear();
         log('alert', `${list.length} paciente(s) removido(s).`);
         save(); closeModal(); render();
@@ -2673,21 +2878,27 @@
   }
 
   function exportScale() {
-    const p = getPatient(state.scalePatientId);
-    if (!p) { toast('Selecione um paciente para exportar.', 'error'); return; }
+    const d = state.data;
+    const all = state.scalePatientId === 'all';
+    const patients = all ? d.patients.filter((p) => p.status === 'ativo') : [getPatient(state.scalePatientId)].filter(Boolean);
+    if (!patients.length) { toast('Selecione um paciente para exportar.', 'error'); return; }
     const ym = state.month;
     const dim = daysInMonth(ym);
-    const rows = scaleRows(p, ym);
-    const head = ['Nº', 'Profissional', 'COREN/RS', 'Plantões', 'Valor', 'Total', 'OBS'];
+    const head = ['Paciente', 'Profissional', 'COREN/RS', 'Plantões', 'Valor', 'Total', 'OBS'];
     for (let day = 1; day <= dim; day++) head.push(`${pad2(day)} ${weekdayOf(`${ym}-${pad2(day)}`)}`);
     const data = [head];
-    rows.forEach((r, i) => {
-      const line = [i + 1, r.tech.name, r.tech.coren, r.count, r.tech.shiftValue, r.total, r.tech.notes || ''];
-      for (let day = 1; day <= dim; day++) line.push(SHIFTS[r.byDay[`${ym}-${pad2(day)}`]]?.short || '');
-      data.push(line);
+    let count = 0, cost = 0;
+    patients.forEach((p) => {
+      scaleRows(p, ym).forEach((r) => {
+        count += r.count;
+        cost += r.total;
+        const line = [p.name, r.tech.name, r.tech.coren, r.count, r.tech.shiftValue, r.total, r.tech.notes || ''];
+        for (let day = 1; day <= dim; day++) line.push(SHIFTS[r.byDay[`${ym}-${pad2(day)}`]]?.short || '');
+        data.push(line);
+      });
     });
-    data.push(['', 'Total', '', rows.reduce((n, r) => n + r.count, 0), '', rows.reduce((n, r) => n + r.total, 0), '']);
-    download(`escala-${p.name.replace(/\s+/g, '-').toLowerCase()}-${ym}.csv`, csv(data), 'text/csv;charset=utf-8');
+    data.push(['Total', '', '', count, '', cost, '']);
+    download(`escala-engenharia-de-saude-${ym}.csv`, csv(data), 'text/csv;charset=utf-8');
     toast('Escala exportada em CSV.');
   }
 
@@ -2735,7 +2946,7 @@
       onConfirm() {
         state.data = seed();
         state.month = ymOf(todayISO());
-        state.scalePatientId = state.data.patients[0]?.id || null;
+        state.scalePatientId = 'all';
         save(); closeModal(); render();
         toast('Dados de exemplo restaurados.', 'info');
       }
@@ -2844,8 +3055,8 @@
     'toggle-shift': (el) => {
       const techId = el.dataset.tech;
       const date = el.dataset.date;
-      const patientId = state.scalePatientId;
-      if (!patientId) return;
+      const patientId = el.dataset.patient || state.scalePatientId;
+      if (!patientId || patientId === 'all') return;
       const existing = state.data.shifts.find((s) => s.patientId === patientId && s.technicianId === techId && s.date === date);
       if (!existing) {
         state.data.shifts.push({ id: uid('s_'), patientId, technicianId: techId, date, shift: 'D' });
@@ -2986,6 +3197,19 @@
   /* ---------------- Eventos ---------------- */
   document.addEventListener('click', (e) => {
     if (e.target.closest('.check-wrap, .select-all')) return;
+
+    const passBtn = e.target.closest('[data-pass-toggle]');
+    if (passBtn) {
+      e.preventDefault();
+      const input = passBtn.parentElement.querySelector('input');
+      if (input) {
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        passBtn.innerHTML = icon(show ? 'eye-off' : 'eye');
+        passBtn.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
+      }
+      return;
+    }
 
     const nav = e.target.closest('[data-nav]');
     if (nav) { e.preventDefault(); go(nav.dataset.nav); return; }
