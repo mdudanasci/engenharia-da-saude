@@ -1,0 +1,4 @@
+# Sistema interno de gestão — não indexar.
+# Troque para "Allow: /" se este endereço virar site público.
+User-agent: *
+Disallow: /

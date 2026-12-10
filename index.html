@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
@@ -6,12 +6,19 @@
   <title>Engenharia de Saúde · Gestão de Home Care</title>
   <meta name="description" content="Fluxo administrativo de pacientes e técnicas de enfermagem da Engenharia de Saúde." />
   <link rel="icon" href="assets/favicon.png" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#122a35" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Eng. de Saúde" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="assets/styles.css?v=20261203" />
-  <link rel="stylesheet" href="assets/escala.css?v=20261203" />
-  <link rel="stylesheet" href="assets/login.css?v=20261203" />
+  <link rel="stylesheet" href="assets/styles.css?v=20261210-7" />
+  <link rel="stylesheet" href="assets/escala.css?v=20261210-7" />
+  <link rel="stylesheet" href="assets/login.css?v=20261210-7" />
+  <link rel="stylesheet" href="assets/print.css?v=20261210-7" />
 </head>
 <body>
 
@@ -80,16 +87,11 @@
 
       <nav class="nav" aria-label="Menu principal">
         <p class="nav-label">Visão geral</p>
-        <button class="nav-item" data-nav="dashboard"><svg><use href="#i-grid"/></svg><span>Painel</span></button>
+        <button class="nav-item" data-nav="administrativo"><svg><use href="#i-grid"/></svg><span>Administrativo</span></button>
+        <button class="nav-item" data-nav="financeiro"><svg><use href="#i-money"/></svg><span>Financeiro</span></button>
         <button class="nav-item" data-nav="scales"><svg><use href="#i-table"/></svg><span>Escalas</span></button>
-        <button class="nav-item" data-nav="notebooks"><svg><use href="#i-book"/></svg><span>Cadernos</span><span class="nav-count" id="navNotebookCount">0</span></button>
-
-        <p class="nav-label">Cadastros</p>
-        <button class="nav-item" data-nav="patients"><svg><use href="#i-users"/></svg><span>Pacientes</span><span class="nav-count" id="navPatientCount">0</span></button>
-        <button class="nav-item" data-nav="techniques"><svg><use href="#i-id"/></svg><span>Técnicas</span><span class="nav-count" id="navTechCount">0</span></button>
-
-        <p class="nav-label">Análise</p>
-        <button class="nav-item" data-nav="reports"><svg><use href="#i-chart"/></svg><span>Relatórios</span></button>
+        <button class="nav-item" data-nav="juridico"><svg><use href="#i-shield"/></svg><span>Jurídico</span></button>
+        <button class="nav-item" data-nav="marketing"><svg><use href="#i-sparkles"/></svg><span>Marketing</span></button>
       </nav>
 
       <div class="side-promo">
@@ -144,8 +146,9 @@
   <div class="modal-root" id="modalRoot"></div>
   <div class="auth-root" id="authRoot" hidden></div>
 
-  <script src="assets/app.js?v=20261203"></script>
+  <script src="assets/app.js?v=20261210-7"></script>
   <noscript><div style="position:fixed;inset:0;display:grid;place-items:center;background:#fbf7f1;font-family:sans-serif;padding:24px;text-align:center">Ative o JavaScript do navegador para usar o sistema.</div></noscript>
 </body>
 </html>
+
 

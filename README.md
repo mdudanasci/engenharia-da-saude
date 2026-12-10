@@ -1,109 +1,118 @@
 # Engenharia de Saúde · Gestão de Home Care
 
+Sistema web para organizar pacientes, profissionais de enfermagem, escalas por hora e o financeiro do home care.
+
 **Site publicado:** https://mdudanasci.github.io/engenharia-da-saude/
 **Repositório:** https://github.com/mdudanasci/engenharia-da-saude
 
-Sistema web para organizar o fluxo administrativo do atendimento domiciliar:
-
-- **Técnicas de enfermagem** (profissionais) com ficha completa: identidade, CPF/RG, COREN, contato, valor do plantão e status.
-- **Pacientes** com modalidade de acompanhamento **12h (2 técnicas)** ou **24h (4 técnicas)** e equipe vinculada.
-- **Escalas mensais em formato de planilha**, iguais ao *CONTROLE DE ESCALAS*: profissional, COREN, nº de plantões, valor, total e os dias marcados (D, N ou 24h).
-- **Importação direta da planilha**: copie as linhas do Google Sheets/Excel, cole no site e ele cadastra as técnicas e lança os plantões.
-
-O visual segue a identidade da marca (mandala colorida, fundo creme, tipografia editorial e acentos em rosa/coral).
-
 ---
 
-## Como abrir
-
-1. Abra a pasta `engenharia-da-saude`.
-2. Dê duplo clique em **`Abrir site.bat`**.
-   Ele inicia um servidor local (sem instalar nada) e abre o sistema em `http://localhost:8765`.
-3. Para encerrar o servidor depois, use **`Parar servidor.bat`**.
-
-> O site é 100% estático: também funciona publicado em Netlify, Vercel, GitHub Pages ou hospedagem própria (basta enviar a pasta). Use sempre o mesmo endereço para não separar os dados.
-
----
-
-## Compartilhar o link do site
-
-1. Dê duplo clique em **`Compartilhar site.bat`**.
-2. Ele inicia o servidor local, cria um **link público** (Cloudflare Tunnel), copia o endereço para a área de transferência e abre no navegador.
-3. Envie o link para quem quiser — funciona em qualquer celular ou computador, sem instalar nada.
-
-Exemplo de link gerado: `https://algum-nome-aleatorio.trycloudflare.com`
-
-> - O link funciona enquanto **este computador estiver ligado** e o compartilhamento ativo.
-> - Para encerrar, use **`Parar compartilhamento.bat`**.
-> - Cada pessoa que abre o link usa os dados salvos **no próprio navegador** (a escala não é compartilhada entre dispositivos). Para todos verem a mesma escala, é necessário um banco de dados na nuvem.
-
----
-
-## Como importar a planilha
-
-1. No Google Sheets/Excel, selecione a tabela da escala (de **Profissionais** até a última técnica).
-2. Copie com **Ctrl + C**.
-3. No site, clique em **Importar planilha** (barra superior) e cole com **Ctrl + V**.
-4. Clique em **Analisar** — o sistema reconhece nome, COREN, nº de plantões e valor.
-5. Confira a prévia e clique em **Importar**. Opcionalmente ele vincula as técnicas ao paciente e lança os plantões no mês.
-
-O que já vem carregado é uma demonstração com os dados das planilhas de **Ada Santana** e **Celia Borba** (nomes, COREN e valores de setembro/2026, lançados no mês atual).
-
----
-
-## Acesso ao sistema
-
-- No **primeiro acesso** deste navegador, o sistema pede a criação da **conta de administração** (nome, e-mail, função e senha).
-- Marque **“Manter conectado neste dispositivo”** para não precisar entrar de novo a cada visita.
-- Depois, outras pessoas podem clicar em **“Criar conta”** na tela de entrada e fazer o próprio cadastro.
-- Clique no seu avatar (canto superior direito) para abrir **Meu cadastro**: alterar nome, função, telefone, COREN, e-mail e senha.
-- No mesmo menu há **Sair da conta**.
-
-> **Importante:** use sempre o **mesmo endereço** para abrir o site (o atalho `Abrir site.bat` já abre o link publicado). Endereços diferentes (localhost, GitHub, outro navegador) têm dados e login separados.
-
-> Este é um acesso **local**. As contas e os dados ficam salvos no navegador deste computador. Para a equipe entrar de outros computadores com a mesma escala, é necessário o modo nuvem (Supabase).
-
----
-
-## O que tem em cada área
+## Menu
 
 | Área | O que faz |
 | --- | --- |
-| **Painel** | Pacientes, técnicas, plantões e custo do mês; plantões de hoje; modalidades; **calendário com datas comemorativas** (Dia do Enfermeiro, Dia do Idoso, etc.); últimos 7 dias |
-| **Escalas** | Planilha mensal por paciente com navegação de mês, totais por técnica/dia, OBS e clique nas células |
-| **Cadernos** | Planilha livre tipo Excel: adicione/remova **linhas e colunas**, renomeie os cabeçalhos e digite direto nas células (salva sozinho). Cada linha aceita documentos escaneados |
-| **Pacientes** | Cadastro, modalidade 12h/24h, equipe de 2 ou 4 técnicas, escala e custo do mês |
-| **Técnicas** | Ficha com identidade, COREN, contato, valor do plantão, pacientes e plantões do mês |
-| **Relatórios** | Custo por paciente, plantões por técnica, modalidades e exportações |
+| **Administrativo** | Abas com **Pacientes**, **Profissionais** e **Cadernos** (planilha livre + documentos escaneados) |
+| **Financeiro** | Horas do mês × valor/hora, total a pagar por profissional, status pago/pendente, custo por paciente, CSV e PDF |
+| **Escalas** | Grade de pacientes × dias do mês; clique em um dia para escalar profissionais, horários e observar conflitos |
+| **Jurídico** | Estrutura inicial para contratos, termos, documentos e vencimentos |
+| **Marketing** | Estrutura inicial para origem dos pacientes, parcerias e conteúdo |
 
-### Atalhos e interações
-
-- **Clique na célula da escala**: Diurno → Noturno → 24h → limpar.
-- **Cadernos**: clique em qualquer célula da tabela para editar (salva sozinho). No ícone da câmera você escaneia páginas pela webcam ou envia fotos/PDF.
-- **/**: foca a busca global.
-- **Esc**: fecha modal, busca ou menu.
-- Arraste a planilha na horizontal para ver todos os dias do mês.
-
-> Os documentos escaneados ficam salvos no navegador (IndexedDB) e **não entram no backup JSON**. Para a equipe acessar os mesmos arquivos de outros computadores, é necessário o modo nuvem.
+O menu usa `#` na URL (`#financeiro`, `#scales`, `#patients`...), então dá para criar atalhos e favoritos.
 
 ---
 
-## Onde os dados ficam
+## Como abrir localmente
 
-Tudo é salvo no **localStorage do navegador** (somente neste computador/navegador).
-Use **Relatórios → Backup** ou **Configurações (engrenagem na barra lateral) → Baixar backup completo** antes de limpar o histórico do navegador.
+1. Dê duplo clique em **`Abrir site.bat`**.
+2. Ele inicia um servidor local (sem instalar nada) e abre `http://localhost:8765`.
+3. Para encerrar, use **`Parar servidor.bat`**.
 
-- **Restaurar dados de exemplo**: volta ao estado inicial de demonstração.
-- **Restaurar backup**: carrega um arquivo `.json` gerado pelo sistema.
+> O servidor é necessário para o modo PWA/offline funcionar. Abrir o `index.html` direto pelo disco também funciona, mas sem service worker.
 
 ---
 
-## Próximos passos sugeridos
+## Escalas por hora
 
-- Banco de dados compartilhado (Supabase/Firebase) para várias pessoas usarem ao mesmo tempo.
-- Login por perfil (administração, coordenação, técnicas).
-- Fechamento de mês com relatório de pagamento por profissional.
-- Notificações de plantão e confirmação pela técnica.
+- Cada linha é um **paciente**; cada coluna é um **dia do mês**.
+- Clique em qualquer dia para abrir a escala daquele dia.
+- Escolha o profissional, o **início** e o **fim** do turno.
+- `07:00 → 19:00` = 12h · `19:00 → 07:00` = 12h noturnas · `07:00 → 07:00` = 24h.
+- O sistema bloqueia a mesma profissional em dois pacientes com horários sobrepostos.
+- O valor de cada lançamento é **horas × valor/hora** do profissional.
+- A escala pode ser impressa/exportada em PDF pelo botão **Imprimir / PDF**.
+
+---
+
+## Financeiro
+
+- Usa as horas lançadas na escala do mês selecionado.
+- **Valor/hora provisório: R$ 25,00** para novos profissionais. Ajuste em **Administrativo → Profissionais → editar** (ou no link “ajustar” da tabela).
+- Profissionais antigos foram migrados automaticamente: `valor do plantão ÷ 12 = valor/hora` (ex.: R$ 180,00 por 12h → R$ 15,00/h).
+- É possível marcar cada profissional como **pago** ou **pendente** no mês.
+- Exporte em **CSV** ou gere o **fechamento em PDF** com linha de conferência e assinatura.
+
+---
+
+## Dados e backup
+
+Tudo fica no **`localStorage` do navegador** (somente neste computador/navegador), inclusive os pagamentos marcados.
+
+- **Configurações (engrenagem na barra lateral) → Baixar backup completo** gera um `.json`.
+- **Restaurar backup** carrega o arquivo de volta.
+- **Restaurar dados de exemplo** volta à demonstração.
+- Os documentos escaneados ficam no **IndexedDB** e não entram no backup JSON.
+
+> Use sempre o **mesmo endereço** para abrir o sistema. Endereços diferentes (localhost, domínio oficial, outro navegador) têm dados e login separados.
+
+---
+
+## Modo nuvem (Supabase)
+
+Para a equipe ver e editar os mesmos dados em computadores diferentes:
+
+1. Crie um projeto gratuito em [supabase.com](https://supabase.com).
+2. Abra **SQL Editor** e rode o arquivo [`supabase/schema.sql`](supabase/schema.sql).
+3. No sistema, abra **Configurações → Nuvem**, informe a **Project URL** e a **anon key** do projeto.
+4. Clique em **Conectar**.
+
+> **Segurança:** o app usa a `anon key` no navegador e as políticas do schema liberam leitura/escrita para o papel `anon`. Quem tiver a URL do site e a chave consegue acessar os dados. Use um projeto só para este sistema e não compartilhe a chave. Para vários perfis com permissões, o próximo passo é Supabase Auth + RLS por usuário.
+>
+> A sincronização é feita por um único registro (`app_state`, id = 1) com **última gravação vence**. Evite editar o mesmo mês em dois computadores ao mesmo tempo.
+
+---
+
+## Instalar como aplicativo (PWA)
+
+Depois de publicado em HTTPS (ou em `localhost`):
+
+- **Chrome/Edge no computador:** ícone de instalar na barra de endereço.
+- **Android:** menu → “Instalar aplicativo”.
+- **iPhone/iPad:** Compartilhar → “Adicionar à Tela de Início”.
+
+O app abre sem a barra do navegador e continua funcionando offline depois da primeira visita. Para atualizar, basta publicar os arquivos e recarregar.
+
+---
+
+## Hospedar em um subdomínio
+
+O site é 100% estático (HTML/CSS/JS), então funciona em qualquer hospedagem estática.
+
+### GitHub Pages (como está hoje)
+
+1. Envie os arquivos para a branch `main` do repositório.
+2. Em **Settings → Pages**, use a branch `main` e a pasta `/ (root)`.
+3. Para um subdomínio próprio (ex.: `sistema.seudominio.com.br`):
+   - Crie um arquivo `CNAME` na raiz com o subdomínio (sem `https://`).
+   - No DNS do domínio, crie um registro **CNAME** `sistema` apontando para `mdudanasci.github.io`.
+   - Em **Settings → Pages → Custom domain**, informe o subdomínio e marque **Enforce HTTPS**.
+
+### Netlify / Vercel
+
+- **Netlify:** arraste a pasta do projeto no painel ou conecte o repositório. O `netlify.toml` já está pronto.
+- **Vercel:** importe o repositório e publique como projeto estático (sem build).
+- Em ambos, adicione o subdomínio em **Domains** e crie o CNAME indicado pelo painel.
+
+> Ao trocar de endereço, os dados salvos no navegador **não migram**. Faça um backup JSON antes e restaure no novo endereço. Se for usar em equipe, conecte o Supabase antes de divulgar o link.
 
 ---
 
@@ -111,16 +120,36 @@ Use **Relatórios → Backup** ou **Configurações (engrenagem na barra lateral
 
 ```
 engenharia-da-saude/
-├── index.html            # estrutura e ícones
+├── index.html              # estrutura, ícones e menu
+├── manifest.json           # PWA (nome, ícones, atalhos)
+├── robots.txt              # sistema interno (não indexar)
+├── sw.js                   # service worker (offline)
+├── netlify.toml
 ├── assets/
-│   ├── styles.css        # design system (cores, componentes, responsivo)
-│   ├── escala.css        # planilha de escalas, equipe e importação
-│   ├── app.js            # dados, telas, formulários e interações
-│   ├── favicon.png       # mandala da marca
-│   └── logo.png          # logo completa
-├── servidor.ps1          # servidor local (PowerShell, sem instalação)
+│   ├── app.js              # dados, telas, escalas, financeiro, impressão
+│   ├── styles.css          # design system
+│   ├── escala.css          # grade de escalas, cadernos e calendário
+│   ├── login.css
+│   ├── print.css           # impressão da escala
+│   ├── icon-192.png · icon-512.png · icon-maskable-512.png
+│   ├── apple-touch-icon.png
+│   ├── favicon.png
+│   └── logo.png
+├── supabase/
+│   └── schema.sql          # tabela e políticas do modo nuvem
+├── servidor.ps1            # servidor local (PowerShell, sem instalação)
 ├── Abrir site.bat
 └── Parar servidor.bat
 ```
+
+---
+
+## Próximos passos sugeridos
+
+- Adicional noturno / feriado e regras de folga no financeiro.
+- Contratos e checklist de documentos no Jurídico.
+- Origem do paciente e indicadores de captação no Marketing.
+- Supabase Auth com perfis (administração, coordenação, profissional).
+- Confirmação de plantão pela profissional e notificações.
 
 © Engenharia de Saúde · Home Care

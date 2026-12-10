@@ -1,0 +1,128 @@
+/* =========================================================
+   Impressão · Engenharia de Saúde
+   Usado pelo botão "Imprimir / PDF" e por Ctrl+P na escala.
+   ========================================================= */
+.print-only { display: none; }
+
+@media print {
+  @page { size: A4 landscape; margin: 8mm; }
+
+  html, body { background: #fff !important; }
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    font-size: 9pt;
+  }
+
+  /* Esconde a moldura do aplicativo */
+  .sidebar,
+  .scrim,
+  .topbar,
+  .toasts,
+  .side-promo,
+  .auth-root,
+  .modal-root,
+  .storage-warning,
+  .page-actions,
+  .scale-toolbar,
+  .summary-bar,
+  .sheet-legend { display: none !important; }
+
+  .app { display: block !important; }
+  .main { margin: 0 !important; padding: 0 !important; }
+  .page { padding: 0 !important; max-width: none !important; }
+  .page-head { padding: 0 0 6px !important; margin: 0 0 6px !important; }
+  .eyebrow { font-size: 7.5pt !important; }
+  .page-title { font-size: 18pt !important; }
+  .page-sub { font-size: 8.5pt !important; max-width: none !important; }
+
+  .print-only { display: block !important; }
+  .print-only.emit {
+    margin: 0 0 6px;
+    font-size: 7.5pt;
+    color: #556b79;
+    text-align: right;
+  }
+
+  .sheet-card {
+    border: 1px solid #ddd5c8 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+  .sheet-scroll { overflow: visible !important; max-height: none !important; }
+
+  table.sheet {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed !important;
+    font-size: 6.4pt !important;
+    border-spacing: 0 !important;
+  }
+  table.sheet th,
+  table.sheet td { padding: 2px 3px !important; border-color: #e2dbcf !important; }
+  table.sheet .col-patient { width: 25mm !important; min-width: 0 !important; }
+  table.sheet .col-tech { width: 37mm !important; min-width: 0 !important; }
+  table.sheet .col-coren { width: 14mm !important; }
+  table.sheet .col-count { width: 8mm !important; }
+  table.sheet .col-money { width: 12mm !important; }
+  table.sheet .col-obs { width: 13mm !important; }
+
+  table.sheet .col-patient,
+  table.sheet .col-tech,
+  table.sheet .col-num { position: static !important; }
+  .col-patient .who { max-width: none !important; }
+  .col-tech { padding-left: 3px !important; }
+  .col-tech .who { max-width: none !important; }
+  .col-tech .who strong { font-size: 7pt !important; }
+  .col-tech .who small { font-size: 5.8pt !important; }
+  .col-coren { font-size: 6.2pt !important; }
+  .col-count b { font-size: 7.5pt !important; }
+  .col-obs { font-size: 5.8pt !important; }
+  .col-patient .who small.sub { color: #b3145c !important; }
+  .avatar { display: none !important; }
+  .tag { display: none !important; }
+
+  thead { display: table-header-group; }
+  tfoot { display: table-row-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+
+  .day-th .dnum { font-size: 6.4pt !important; }
+  .day-th .dwk { font-size: 5.2pt !important; }
+  .day-th.today .dnum { color: #b3145c !important; }
+
+  .shift-cell {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    font-size: 6.2pt !important;
+    transform: none !important;
+  }
+  .shift-cell.D { color: #1d6fb5 !important; font-weight: 800 !important; }
+  .shift-cell.N { color: #5b3fb0 !important; font-weight: 800 !important; }
+  .shift-cell.s24 { color: #0b6b6b !important; font-weight: 800 !important; }
+
+  /* Grade nova: pacientes × dias */
+  .grid-card { border: 1px solid #ddd5c8 !important; border-radius: 0 !important; box-shadow: none !important; overflow: visible !important; }
+  .grid-scroll { overflow: visible !important; max-height: none !important; }
+  table.grid-sheet { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; font-size: 5.8pt !important; }
+  table.grid-sheet th,
+  table.grid-sheet td { padding: 1px !important; border-color: #e2dbcf !important; }
+  table.grid-sheet .gpatient { width: 27mm !important; min-width: 0 !important; position: static !important; padding: 3px !important; }
+  table.grid-sheet .gday,
+  table.grid-sheet .gtd { width: auto !important; min-width: 0 !important; }
+  .gcell { min-height: 0 !important; padding: 1px !important; }
+  .gchip { background: transparent !important; padding: 0 !important; }
+  .gchip b { font-size: 5.6pt !important; }
+  .gchip i { font-size: 5pt !important; }
+  .gcell small, .gmore, .gsum, .gplus { display: none !important; }
+  .gday .dnum { font-size: 5.6pt !important; }
+  .gday .dwk { font-size: 4.6pt !important; }
+  table.grid-sheet tfoot .gpatient,
+  table.grid-sheet tfoot tr td { background: #fdfaf6 !important; }
+  .gfh { display: block !important; font-size: 5pt !important; padding: 2px 0 !important; }
+}

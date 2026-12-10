@@ -1,0 +1,25 @@
+{
+  "id": "./",
+  "name": "Engenharia de Saúde · Gestão de Home Care",
+  "short_name": "Eng. de Saúde",
+  "description": "Gestão de pacientes, profissionais de enfermagem e escalas mensais de home care.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#fbf7f1",
+  "theme_color": "#122a35",
+  "categories": ["medical", "productivity", "business"],
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Escalas do mês", "short_name": "Escalas", "url": "./#scales", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Financeiro", "short_name": "Financeiro", "url": "./#financeiro", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Pacientes", "short_name": "Pacientes", "url": "./#patients", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

@@ -146,6 +146,54 @@
   const weight = (shift) => (shift === '24' ? 2 : shift ? 1 : 0);
   const onlyDigits = (s) => String(s || '').replace(/\D/g, '');
 
+  /* ---------------- Horas, valores e turnos ---------------- */
+  const DEFAULT_RATE = 25; // R$ por hora (valor provisório, ajustável por profissional)
+
+  function toMinutes(hhmm) {
+    const [h, m] = String(hhmm || '0:0').split(':').map(Number);
+    return (h || 0) * 60 + (m || 0);
+  }
+
+  // Se o fim for menor/igual ao início, o turno atravessa a meia-noite.
+  // Início e fim iguais representam 24 horas (ex.: 07:00 → 07:00).
+  function shiftHoursBetween(start, end) {
+    let a = toMinutes(start);
+    let b = toMinutes(end);
+    if (b <= a) b += 1440;
+    return Math.round(((b - a) / 60) * 4) / 4;
+  }
+
+  function startOfShift(s) {
+    return s?.start || (s?.shift === 'N' ? '19:00' : '07:00');
+  }
+  function endOfShift(s) {
+    if (s?.end) return s.end;
+    return s?.shift === 'N' ? '07:00' : '19:00';
+  }
+  function hoursOfShift(s) {
+    const h = Number(s?.hours);
+    return h > 0 ? h : shiftHoursBetween(startOfShift(s), endOfShift(s));
+  }
+  function shiftKind(s) {
+    const h = hoursOfShift(s);
+    if (h >= 24) return '24';
+    return toMinutes(startOfShift(s)) >= 12 * 60 ? 'N' : 'D';
+  }
+  function rateOf(tech) {
+    const r = Number(tech?.hourlyRate);
+    return r > 0 ? r : DEFAULT_RATE;
+  }
+  function shiftCost(s) {
+    return hoursOfShift(s) * rateOf(getTech(s.technicianId));
+  }
+  function shiftTimeLabel(s) {
+    return `${startOfShift(s)}–${endOfShift(s)}`;
+  }
+  function fmtHours(h) {
+    return Number(h || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  }
+
+
   function maskPhone(v) {
     const n = String(v).replace(/\D/g, '').slice(0, 11);
     if (n.length <= 10) return n.replace(/^(\d{0,2})(\d{0,4})(\d{0,4}).*/, (m, a, b, c) => [a && `(${a}`, a && a.length === 2 ? ') ' : '', b, c && `-${c}`].filter(Boolean).join(''));
@@ -197,7 +245,7 @@
         if (d && Array.isArray(d.patients) && Array.isArray(d.technicians) && Array.isArray(d.shifts)) {
           if (!d.sheet || !Array.isArray(d.sheet.columns)) d.sheet = defaultSheet();
           if (!Array.isArray(d.sheet.rows)) d.sheet.rows = [];
-          return d;
+          return normalizeData(d);
         }
       }
     } catch (err) {
@@ -205,11 +253,31 @@
     }
     const seedData = seed();
     try { localStorage.setItem(KEY, JSON.stringify(seedData)); } catch (err) { /* ignora */ }
-    return seedData;
+    return normalizeData(seedData);
+  }
+
+  // Compatibilidade: dados antigos usavam turnos D/N/24 e valor por plantão.
+  // Agora cada lançamento tem início, fim e horas; o profissional tem valor/hora.
+  function normalizeData(d) {
+    (d.technicians || []).forEach((t) => {
+      if (!(Number(t.hourlyRate) > 0)) {
+        t.hourlyRate = Number(t.shiftValue) > 0 ? Math.round((Number(t.shiftValue) / 12) * 100) / 100 : DEFAULT_RATE;
+      }
+      if (!(Number(t.shiftValue) > 0)) t.shiftValue = Math.round(Number(t.hourlyRate) * 12 * 100) / 100;
+    });
+    (d.shifts || []).forEach((s) => {
+      if (!s.start) s.start = s.shift === 'N' ? '19:00' : '07:00';
+      if (!s.end) s.end = s.shift === 'D' ? '19:00' : '07:00';
+      if (!(Number(s.hours) > 0)) s.hours = shiftHoursBetween(s.start, s.end);
+    });
+    if (!d.payments || typeof d.payments !== 'object') d.payments = {};
+    return d;
   }
 
   function save() {
     try {
+      const me = sessionUser();
+      if (me) state.data.updatedBy = me.name;
       state.data.updatedAt = new Date().toISOString();
       localStorage.setItem(KEY, JSON.stringify(state.data));
       if (cloudOn() && !cloudApplying) cloudPush();
@@ -710,7 +778,8 @@
 
   /* ---------------- Estado ---------------- */
   const state = {
-    view: 'dashboard',
+    view: 'administrativo',
+    adminTab: 'patients',
     data: loadData(),
     month: ymOf(todayISO()),
     calMonth: ymOf(todayISO()),
@@ -749,13 +818,14 @@
   function monthCost(ym, patientId) {
     return monthShifts(ym)
       .filter((s) => !patientId || s.patientId === patientId)
-      .reduce((sum, s) => sum + (Number(getTech(s.technicianId)?.shiftValue) || 0) * weight(s.shift), 0);
+      .reduce((sum, s) => sum + shiftCost(s), 0);
   }
 
+  // Retorna as horas do mês (nome mantido por compatibilidade com telas antigas).
   function monthCount(ym, patientId) {
     return monthShifts(ym)
       .filter((s) => !patientId || s.patientId === patientId)
-      .reduce((n, s) => n + weight(s.shift), 0);
+      .reduce((n, s) => n + hoursOfShift(s), 0);
   }
 
   /* ---------------- Componentes ---------------- */
@@ -773,7 +843,7 @@
   function emptyState({ iconName = 'search', title, text, action }) {
     return `<div class="empty">
       <div class="empty-icon">${icon(iconName)}</div>
-      <h3>${esc(title)}</h3>
+      <h2>${esc(title)}</h2>
       <p>${esc(text)}</p>
       ${action || ''}
     </div>`;
@@ -800,7 +870,8 @@
   /* =========================================================
      PAINEL
      ========================================================= */
-  function viewDashboard() {
+  // Tela antiga (fora do menu): mantida apenas como referência histórica.
+  function viewDashboardLegacy() {
     const d = state.data;
     const ym = ymOf(todayISO());
     const today = todayISO();
@@ -1076,7 +1147,7 @@
   /* =========================================================
      ESCALAS — planilha geral (pacientes na primeira coluna)
      ========================================================= */
-  function viewScales() {
+  function viewScalesLegacy() {
     const d = state.data;
     const activePatients = d.patients.filter((p) => p.status === 'ativo');
     if (!activePatients.length) {
@@ -1393,6 +1464,544 @@
   }
 
   /* =========================================================
+     ESCALAS · grade paciente × dias (profissionais por dia e hora)
+     ========================================================= */
+  function shiftsOn(patientId, iso) {
+    return state.data.shifts
+      .filter((s) => s.patientId === patientId && s.date === iso)
+      .sort((a, b) => toMinutes(startOfShift(a)) - toMinutes(startOfShift(b)));
+  }
+
+  function shiftRangeOf(s) {
+    const start = new Date(`${s.date}T${startOfShift(s)}:00`);
+    return [start, new Date(start.getTime() + hoursOfShift(s) * 3600000)];
+  }
+
+  function findShiftConflict(technicianId, date, start, end) {
+    const from = new Date(`${date}T${start}:00`);
+    const to = new Date(from.getTime() + shiftHoursBetween(start, end) * 3600000);
+    return state.data.shifts.find((s) => {
+      if (s.technicianId !== technicianId) return false;
+      const [a, b] = shiftRangeOf(s);
+      return from < b && a < to;
+    });
+  }
+
+  function viewScales() {
+    const d = state.data;
+    const active = d.patients.filter((p) => p.status === 'ativo');
+    if (!active.length) {
+      return `${pageHead({ eyebrow: 'Controle de escalas', title: 'Escalas <em>do mês</em>', sub: 'Cadastre um paciente para começar a montar a escala.', actions: `<button class="btn btn-primary" data-action="new-patient">${icon('plus')} Novo paciente</button>` })}
+        <section class="card">${emptyState({ iconName: 'users', title: 'Nenhum paciente cadastrado', text: 'Cadastre o primeiro paciente para escalar os profissionais.' })}</section>`;
+    }
+
+    const ym = state.month;
+    const dim = daysInMonth(ym);
+    const all = !state.scalePatientId || state.scalePatientId === 'all';
+    const selected = all ? null : (getPatient(state.scalePatientId) || active[0]);
+    const patients = selected ? [selected] : active;
+    if (selected) state.scalePatientId = selected.id;
+
+    const days = [];
+    for (let day = 1; day <= dim; day++) {
+      const iso = `${ym}-${pad2(day)}`;
+      const dow = new Date(`${iso}T12:00:00`).getDay();
+      days.push({ day, iso, dow, weekend: dow === 0 || dow === 6, today: iso === todayISO() });
+    }
+
+    const monthShifts = d.shifts.filter((s) => s.date.startsWith(ym));
+    const scoped = monthShifts.filter((s) => patients.some((p) => p.id === s.patientId));
+    const totalHours = scoped.reduce((n, s) => n + hoursOfShift(s), 0);
+    const totalCost = scoped.reduce((n, s) => n + shiftCost(s), 0);
+    const techCount = new Set(scoped.map((s) => s.technicianId)).size;
+
+    const head = days.map((m) => `<th class="gday ${m.weekend ? 'weekend' : ''} ${m.today ? 'today' : ''}">
+      <span class="dnum">${pad2(m.day)}</span><span class="dwk">${WEEKDAYS[m.dow]}</span>
+    </th>`).join('');
+
+    const rows = patients.map((p) => {
+      const own = monthShifts.filter((s) => s.patientId === p.id);
+      const pHours = own.reduce((n, s) => n + hoursOfShift(s), 0);
+      const pCost = own.reduce((n, s) => n + shiftCost(s), 0);
+      const cells = days.map((m) => {
+        const list = shiftsOn(p.id, m.iso);
+        const hours = list.reduce((n, s) => n + hoursOfShift(s), 0);
+        const chips = list.slice(0, 2).map((s) => {
+          const t = getTech(s.technicianId);
+          return `<span class="gchip ${shiftKind(s) === '24' ? 's24' : shiftKind(s)}" title="${esc(t?.name || '')} · ${shiftTimeLabel(s)} · ${money(shiftCost(s))}"><b>${esc(initials(t?.name || '?'))}</b><i>${shiftTimeLabel(s)}</i></span>`;
+        }).join('');
+        const more = list.length > 2 ? `<span class="gmore" title="${list.length - 2} outro(s) lançamento(s)">+${list.length - 2}</span>` : '';
+        return `<td class="gtd ${m.weekend ? 'weekend' : ''} ${m.today ? 'today' : ''}">
+          <button class="gcell ${list.length ? 'has' : 'empty'}" data-action="scale-day" data-patient="${p.id}" data-date="${m.iso}"
+            title="${esc(p.name)} · ${fmtDate(m.iso)}${list.length ? ` · ${list.length} profissional(is)` : ' · clique para escalar'}">
+            ${chips}${more}
+            ${list.length ? `<small>${fmtHours(hours)}h</small>` : '<span class="gplus">+</span>'}
+          </button>
+        </td>`;
+      }).join('');
+
+      return `<tr>
+        <td class="gpatient">
+          <div class="cell-person">${avatar(p.name, 'sm')}
+            <span class="who"><strong title="${esc(p.name)}">${esc(p.name)}</strong>
+            <small>${MODALITY[p.modality]?.short || ''} · ${(p.technicianIds || []).length} técnicas</small></span>
+          </div>
+          <span class="gsum">${fmtHours(pHours)}h · ${money(pCost)}</span>
+        </td>
+        ${cells}
+      </tr>`;
+    }).join('');
+
+    const foot = days.map((m) => {
+      const list = scoped.filter((s) => s.date === m.iso);
+      const hours = list.reduce((n, s) => n + hoursOfShift(s), 0);
+      return `<td class="gtd ${m.weekend ? 'weekend' : ''} ${m.today ? 'today' : ''}">${hours ? `<span class="gfh">${fmtHours(hours)}h</span>` : ''}</td>`;
+    }).join('');
+
+    return `
+      ${pageHead({
+        eyebrow: 'Controle de escalas',
+        title: 'Escalas <em>do mês</em>',
+        sub: 'Cada linha é um paciente e cada coluna um dia. Clique no dia para escalar profissionais e horários.',
+        actions: `<button class="btn btn-ghost" data-action="print-scale">${icon('download')} Imprimir / PDF</button>
+                  <button class="btn btn-primary" data-action="export-scale">${icon('download')} Exportar escala</button>`
+      })}
+
+      <div class="scale-toolbar">
+        <label class="scale-patient">
+          <span class="sp-label">Paciente</span>
+          <select id="scalePatient">
+            <option value="all" ${all ? 'selected' : ''}>Todos os pacientes</option>
+            ${active.map((p) => `<option value="${p.id}" ${selected?.id === p.id ? 'selected' : ''}>${esc(p.name)} · ${MODALITY[p.modality]?.short || ''}</option>`).join('')}
+          </select>
+        </label>
+
+        <div class="month-nav">
+          <button class="icon-btn tiny-nav prev" data-action="month-prev" title="Mês anterior">${icon('chevron')}</button>
+          <strong>${monthLabel(ym)}</strong>
+          <button class="icon-btn tiny-nav next" data-action="month-next" title="Próximo mês">${icon('chevron')}</button>
+          ${ym === ymOf(todayISO()) ? '' : `<button class="btn btn-ghost btn-sm" data-action="month-today">Hoje</button>`}
+        </div>
+
+        <span class="spacer"></span>
+        <span class="sum-pill"><b>${patients.length}</b> paciente(s)</span>
+      </div>
+
+      <div class="summary-bar" style="margin-bottom:14px">
+        <span class="sum-pill"><span class="pdot" style="background:#7c5cd6"></span> <b>${techCount}</b> profissionais escalados</span>
+        <span class="sum-pill"><span class="pdot" style="background:#2a86d8"></span> <b>${fmtHours(totalHours)}h</b> no mês</span>
+        <span class="sum-pill"><span class="pdot" style="background:#1fa85a"></span> <b>${money(totalCost)}</b> estimado</span>
+        <span class="sum-pill"><b>${scoped.length}</b> lançamentos</span>
+      </div>
+
+      <div class="grid-card">
+        <div class="grid-scroll">
+          <table class="grid-sheet">
+            <thead><tr><th class="gpatient">Paciente</th>${head}</tr></thead>
+            <tbody>${rows}</tbody>
+            <tfoot><tr><td class="gpatient">Horas por dia</td>${foot}</tr></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="sheet-legend">
+        <span class="legend-item"><i class="lg-chip D">D</i> Diurno · 07h–19h</span>
+        <span class="legend-item"><i class="lg-chip N">N</i> Noturno · 19h–07h</span>
+        <span class="legend-item"><i class="lg-chip s24">24</i> 24 horas</span>
+        <span class="legend-hint">${icon('sparkles')} Clique em um dia para adicionar profissionais, horários e observar conflitos</span>
+      </div>`;
+  }
+
+  function openScaleDay(patientId, iso) {
+    const p = getPatient(patientId);
+    if (!p) return;
+    const list = shiftsOn(patientId, iso);
+    const team = new Set(p.technicianIds || []);
+    const techs = state.data.technicians
+      .filter((t) => t.status === 'ativo' || team.has(t.id))
+      .slice()
+      .sort((a, b) => (team.has(b.id) - team.has(a.id)) || a.name.localeCompare(b.name, 'pt-BR'));
+
+    const listHtml = list.length ? list.map((s) => {
+      const t = getTech(s.technicianId);
+      return `<div class="day-shift">
+        ${avatar(t?.name || '—', 'sm')}
+        <div class="ds-main"><strong>${esc(t?.name || 'Profissional removida')}</strong>
+          <small>${shiftTimeLabel(s)} · ${fmtHours(hoursOfShift(s))}h · ${money(shiftCost(s))}${s.note ? ` · ${esc(s.note)}` : ''}</small></div>
+        ${shiftBadge(shiftKind(s), true)}
+        <button class="act-btn danger" data-action="remove-shift" data-id="${s.id}" data-patient="${p.id}" data-date="${iso}" title="Remover lançamento">${icon('trash')}</button>
+      </div>`;
+    }).join('') : '<p class="page-sub" style="margin:6px 0">Nenhum profissional escalado neste dia.</p>';
+
+    const body = `
+      <div class="detail-block" style="margin-top:0">
+        <h4>Profissionais do dia</h4>
+        <div class="day-list">${listHtml}</div>
+      </div>
+
+      <form id="formShift" data-patient="${p.id}" data-date="${iso}" novalidate>
+        <div class="form-grid">
+          <div class="form-section-title">Adicionar profissional</div>
+          ${field('technicianId', 'Profissional', {
+            options: techs.map((t) => ({ value: t.id, label: `${t.name} · ${money(rateOf(t))}/h` })),
+            required: true, full: true
+          })}
+          ${field('start', 'Início', { type: 'time', value: '07:00', required: true })}
+          ${field('end', 'Fim', { type: 'time', value: '19:00', required: true, hint: 'Fim menor que o início = vira a noite. Início = fim conta 24h.' })}
+          ${field('note', 'Observação', { placeholder: 'Ex.: cobertura, troca, atraso', full: true })}
+        </div>
+        <p class="shift-preview" id="shiftPreview"></p>
+      </form>`;
+
+    openModal({
+      title: `${p.name} · ${fmtDate(iso)}`,
+      subtitle: 'Escala do dia · profissionais e horários',
+      iconName: 'calendar',
+      size: 'md',
+      body,
+      foot: `<button class="btn btn-ghost" data-action="close-modal">Fechar</button>
+             <button class="btn btn-primary" data-action="add-shift" data-patient="${p.id}" data-date="${iso}">${icon('plus')} Adicionar profissional</button>`,
+      onMount(overlay) {
+        const start = overlay.querySelector('[name="start"]');
+        const end = overlay.querySelector('[name="end"]');
+        const techId = overlay.querySelector('[name="technicianId"]');
+        const preview = overlay.querySelector('#shiftPreview');
+        const update = () => {
+          const h = shiftHoursBetween(start.value, end.value);
+          const r = rateOf(getTech(techId.value));
+          preview.innerHTML = `${icon('clock')} <b>${fmtHours(h)}h</b> · ${money(r)}/h · total <b>${money(h * r)}</b>`;
+        };
+        [start, end, techId].forEach((el) => el?.addEventListener('input', update));
+        [start, end, techId].forEach((el) => el?.addEventListener('change', update));
+        update();
+      }
+    });
+  }
+
+  function addShift(patientId, date) {
+    const form = $('#formShift');
+    if (!form) return;
+    const f = collect(form);
+    if (!f.technicianId) { toast('Selecione o profissional.', 'error'); return; }
+    if (!f.start || !f.end) { toast('Informe o início e o fim do turno.', 'error'); return; }
+
+    const hours = shiftHoursBetween(f.start, f.end);
+    if (!(hours > 0) || hours > 24) { toast('Horário inválido: o turno deve ter entre 15 minutos e 24 horas.', 'error'); return; }
+
+    const conflict = findShiftConflict(f.technicianId, date, f.start, f.end);
+    if (conflict) {
+      const tech = getTech(f.technicianId);
+      const other = getPatient(conflict.patientId);
+      toast(`${tech?.name || 'Profissional'} já está em ${other?.name || 'outro paciente'} em ${fmtDate(conflict.date)} (${shiftTimeLabel(conflict)}).`, 'error');
+      return;
+    }
+
+    state.data.shifts.push({
+      id: uid('s_'), patientId, technicianId: f.technicianId, date,
+      start: f.start, end: f.end, hours,
+      shift: shiftKind({ start: f.start, end: f.end, hours }),
+      note: f.note || ''
+    });
+    save();
+    closeModal();
+    render();
+    openScaleDay(patientId, date);
+    toast(`${getTech(f.technicianId)?.name || 'Profissional'} escalada · ${fmtHours(hours)}h · ${money(shiftCost({ technicianId: f.technicianId, hours }))}.`);
+  }
+
+  function removeShift(id) {
+    const s = state.data.shifts.find((x) => x.id === id);
+    if (!s) return;
+    const patientId = s.patientId;
+    const date = s.date;
+    state.data.shifts = state.data.shifts.filter((x) => x.id !== id);
+    save();
+    closeModal();
+    render();
+    if (patientId && date) openScaleDay(patientId, date);
+    toast('Lançamento removido.', 'info');
+  }
+
+  /* =========================================================
+     FINANCEIRO · horas × valor/hora
+     ========================================================= */
+  function payrollRows(ym) {
+    return state.data.technicians.map((tech) => {
+      const list = state.data.shifts.filter((s) => s.technicianId === tech.id && s.date.startsWith(ym));
+      if (!list.length) return null;
+      const hours = list.reduce((n, s) => n + hoursOfShift(s), 0);
+      const rate = rateOf(tech);
+      return {
+        tech, shifts: list,
+        hours: Math.round(hours * 100) / 100,
+        days: new Set(list.map((s) => s.date)).size,
+        patients: new Set(list.map((s) => s.patientId)).size,
+        rate,
+        total: Math.round(hours * rate * 100) / 100,
+        paid: state.data.payments?.[ym]?.[tech.id] === 'pago'
+      };
+    }).filter(Boolean)
+      .sort((a, b) => b.total - a.total || a.tech.name.localeCompare(b.tech.name, 'pt-BR'));
+  }
+
+  function patientCostRows(ym) {
+    return state.data.patients.map((p) => {
+      const list = state.data.shifts.filter((s) => s.date.startsWith(ym) && s.patientId === p.id);
+      const hours = list.reduce((n, s) => n + hoursOfShift(s), 0);
+      return { patient: p, hours, cost: Math.round(list.reduce((n, s) => n + shiftCost(s), 0) * 100) / 100, shifts: list.length };
+    }).filter((r) => r.shifts > 0).sort((a, b) => b.cost - a.cost);
+  }
+
+  function viewFinanceiro() {
+    const ym = state.month;
+    const rows = payrollRows(ym);
+    const byPatient = patientCostRows(ym);
+    const totalHours = rows.reduce((n, r) => n + r.hours, 0);
+    const totalPay = rows.reduce((n, r) => n + r.total, 0);
+    const paidRows = rows.filter((r) => r.paid);
+    const paidTotal = paidRows.reduce((n, r) => n + r.total, 0);
+    const monthShifts = state.data.shifts.filter((s) => s.date.startsWith(ym));
+    const activePatients = new Set(monthShifts.map((s) => s.patientId)).size;
+    const maxPatient = Math.max(1, ...byPatient.map((r) => r.cost));
+
+    const bodyRows = rows.map((r) => `<tr>
+      <td><div class="cell-person">${avatar(r.tech.name)}
+        <span class="who"><strong>${esc(r.tech.name)}</strong><small>${esc(r.tech.role || '')} · COREN ${esc(r.tech.coren || '—')}</small></span>
+      </div></td>
+      <td><b>${fmtHours(r.hours)}h</b><br><small>${r.days} dia(s) · ${r.patients} paciente(s)</small></td>
+      <td>${money(r.rate)}<br><button class="link-btn" data-action="edit-technician" data-id="${r.tech.id}">ajustar</button></td>
+      <td class="col-money total"><b>${money(r.total)}</b></td>
+      <td>${r.paid ? '<span class="pill pill-green"><span class="pdot"></span>Pago</span>' : '<span class="pill pill-yellow"><span class="pdot"></span>Pendente</span>'}</td>
+      <td style="text-align:right"><button class="btn btn-ghost btn-sm" data-action="toggle-paid" data-tech="${r.tech.id}" data-ym="${ym}">${r.paid ? 'Marcar pendente' : 'Marcar pago'}</button></td>
+    </tr>`).join('');
+
+    const patientRows = byPatient.map((r) => `<div class="hbar">
+        <div class="hbar-top"><span>${esc(r.patient.name)}</span><b>${money(r.cost)}</b></div>
+        <div class="hbar-track"><i style="width:${Math.max(3, (r.cost / maxPatient) * 100)}%;background:${r.patient.modality === '24h' ? '#e81f76' : '#2a86d8'}"></i></div>
+        <small class="hbar-sub">${fmtHours(r.hours)}h · ${r.shifts} lançamento(s)</small>
+      </div>`).join('') || '<p class="page-sub">Nenhum lançamento neste mês. Abra a escala para começar.</p>';
+
+    return `
+      ${pageHead({
+        eyebrow: 'Financeiro e custos',
+        title: 'Financeiro do <em>mês</em>',
+        sub: `Horas trabalhadas × valor/hora de cada profissional em ${monthLabel(ym).toLowerCase()}.`,
+        actions: `<button class="btn btn-ghost" data-action="print-payroll">${icon('download')} Imprimir / PDF</button>
+                  <button class="btn btn-primary" data-action="export-payroll">${icon('download')} Exportar CSV</button>`
+      })}
+
+      <div class="scale-toolbar">
+        <div class="month-nav">
+          <button class="icon-btn tiny-nav prev" data-action="month-prev" title="Mês anterior">${icon('chevron')}</button>
+          <strong>${monthLabel(ym)}</strong>
+          <button class="icon-btn tiny-nav next" data-action="month-next" title="Próximo mês">${icon('chevron')}</button>
+          ${ym === ymOf(todayISO()) ? '' : `<button class="btn btn-ghost btn-sm" data-action="month-today">Hoje</button>`}
+        </div>
+        <span class="spacer"></span>
+        <span class="sum-pill">${rows.length} profissional(is) com horas</span>
+        <span class="sum-pill">${activePatients} paciente(s) atendido(s)</span>
+      </div>
+
+      <div class="grid grid-4">
+        <article class="kpi" style="--kpi-color:#2a86d8;--kpi-soft:#e8f3fd"><div class="kpi-top"><span class="kpi-icon">${icon('clock')}</span><span class="kpi-trend flat">${monthShort(ym)}</span></div><div class="kpi-value">${fmtHours(totalHours)}<small>h</small></div><div class="kpi-label">Horas no mês</div><div class="kpi-hint">${monthShifts.length} lançamentos</div></article>
+        <article class="kpi" style="--kpi-color:#1fa85a;--kpi-soft:#e6f7ee"><div class="kpi-top"><span class="kpi-icon">${icon('money')}</span></div><div class="kpi-value"><span class="money-lg">${money(totalPay)}</span></div><div class="kpi-label">A pagar no mês</div><div class="kpi-hint">${money(paidTotal)} já marcado como pago</div></article>
+        <article class="kpi" style="--kpi-color:#7c5cd6;--kpi-soft:#f0ebfd"><div class="kpi-top"><span class="kpi-icon">${icon('id')}</span></div><div class="kpi-value">${rows.length}</div><div class="kpi-label">Profissionais escalados</div><div class="kpi-hint">${paidRows.length} pago(s) · ${rows.length - paidRows.length} pendente(s)</div></article>
+        <article class="kpi" style="--kpi-color:#e81f76;--kpi-soft:#fdeaf2"><div class="kpi-top"><span class="kpi-icon">${icon('users')}</span></div><div class="kpi-value">${activePatients}</div><div class="kpi-label">Pacientes atendidos</div><div class="kpi-hint">${byPatient.length} com custo no mês</div></article>
+      </div>
+
+      <section class="card mt-16">
+        <div class="card-head"><div><h2>A pagar por profissional</h2><p>Horas do mês × valor/hora ajustável</p></div></div>
+        ${rows.length ? `<div class="table-wrap"><table class="data">
+          <thead><tr><th>Profissional</th><th>Horas</th><th>Valor / hora</th><th class="col-money">Total</th><th>Status</th><th style="text-align:right">Ação</th></tr></thead>
+          <tbody>${bodyRows}</tbody>
+          <tfoot><tr><td><b>Total do mês</b></td><td><b>${fmtHours(totalHours)}h</b></td><td></td><td class="col-money total"><b>${money(totalPay)}</b></td><td colspan="2"></td></tr></tfoot>
+        </table></div>` : `<div class="card-body">${emptyState({ iconName: 'table', title: 'Sem horas lançadas', text: 'Abra a escala do mês e adicione os profissionais em cada dia para o financeiro calcular os valores.', action: `<button class="btn btn-primary btn-sm" data-nav="scales">${icon('table')} Abrir escalas</button>` })}</div>`}
+      </section>
+
+      <div class="grid grid-2 mt-16">
+        <section class="card"><div class="card-head"><div><h2>Custo por paciente</h2><p>Horas da equipe × valor/hora</p></div></div><div class="card-body">${patientRows}</div></section>
+        <section class="card"><div class="card-head"><div><h2>Resumo</h2><p>Como o valor é calculado</p></div></div><div class="card-body">
+          <div class="settings-list">
+            <div><span>Horas no mês</span><b>${fmtHours(totalHours)}h</b></div>
+            <div><span>Valor médio por hora</span><b>${money(totalHours ? totalPay / totalHours : 0)}</b></div>
+            <div><span>Total a pagar</span><b>${money(totalPay)}</b></div>
+            <div><span>Já pago</span><b>${money(paidTotal)}</b></div>
+          </div>
+          <p class="page-sub" style="margin-top:10px">O valor/hora é provisório (${money(DEFAULT_RATE)} padrão). Ajuste em Profissionais → editar, ou clique em “ajustar” na tabela.</p>
+        </div></section>
+      </div>`;
+  }
+
+  function togglePaid(techId, ym) {
+    state.data.payments = state.data.payments || {};
+    state.data.payments[ym] = state.data.payments[ym] || {};
+    const paid = state.data.payments[ym][techId] === 'pago';
+    state.data.payments[ym][techId] = paid ? 'pendente' : 'pago';
+    save();
+    render();
+    toast(paid ? 'Pagamento marcado como pendente.' : 'Pagamento marcado como pago.');
+  }
+
+  /* ---------------- Impressão / PDF ---------------- */
+  function printDocStyles(landscape) {
+    return `
+      @page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 12mm; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif; color: #122a35; background: #fff; font-size: 10.5pt; }
+      header { display: flex; align-items: center; gap: 16px; border-bottom: 2px solid #f3d9e5; padding-bottom: 10px; margin-bottom: 14px; }
+      header img { width: 150px; height: auto; }
+      header h1 { margin: 0; font-family: "Fraunces", Georgia, serif; font-size: 18pt; letter-spacing: -.3px; }
+      header p { margin: 3px 0 0; font-size: 9pt; color: #556b79; }
+      table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+      th, td { border: 1px solid #ddd5c8; padding: 5px 6px; text-align: left; vertical-align: top; }
+      th { background: #f7f1e8; font-size: 8pt; text-transform: uppercase; letter-spacing: .4px; }
+      tfoot td { background: #fbf7f1; font-weight: 700; }
+      .num { text-align: right; white-space: nowrap; }
+      .muted { color: #556b79; font-size: 8pt; }
+      .pd-block { margin-bottom: 12px; page-break-inside: avoid; }
+      .pd-block h2 { font-size: 12pt; margin: 0 0 2px; font-family: "Fraunces", Georgia, serif; }
+      .pd-block .pd-meta { margin: 0 0 5px; font-size: 8pt; color: #556b79; }
+      footer { margin-top: 16px; font-size: 8pt; color: #556b79; display: flex; justify-content: space-between; gap: 12px; }
+      .sign { margin-top: 34px; display: flex; gap: 30px; }
+      .sign div { flex: 1; border-top: 1px solid #122a35; padding-top: 4px; font-size: 8pt; color: #556b79; }
+      .empty-row { color: #556b79; font-size: 8pt; }
+    `;
+  }
+
+  function openPrintDoc({ title, subtitle, body, landscape = true }) {
+    const win = window.open('', '_blank');
+    if (!win) { toast('O navegador bloqueou a janela de impressão. Libere pop-ups para este site.', 'error'); return; }
+    const logo = new URL('assets/logo.png', location.href).href;
+    win.document.open();
+    win.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(title)}</title>
+      <style>${printDocStyles(landscape)}</style></head><body>
+      <header><img src="${logo}" alt="Engenharia de Saúde"><div><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div></header>
+      ${body}
+      <footer><span>Engenharia de Saúde · Gestão de Home Care</span><span>Emitido em ${fmtDate(todayISO())}</span></footer>
+      </body></html>`);
+    win.document.close();
+    let printed = false;
+    const run = () => { if (printed) return; printed = true; try { win.focus(); win.print(); } catch (err) { /* ignora */ } };
+    win.onload = run;
+    setTimeout(run, 700);
+  }
+
+  function printPayroll() {
+    const ym = state.month;
+    const rows = payrollRows(ym);
+    if (!rows.length) { toast('Nenhuma hora lançada neste mês.', 'error'); return; }
+    const totalHours = rows.reduce((n, r) => n + r.hours, 0);
+    const totalPay = rows.reduce((n, r) => n + r.total, 0);
+    const body = `<table>
+      <thead><tr><th>Profissional</th><th>COREN</th><th>Horas</th><th>Valor/hora</th><th class="num">Total</th><th>Status</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr>
+        <td>${esc(r.tech.name)}<div class="muted">${esc(r.tech.role || '')}</div></td>
+        <td>${esc(r.tech.coren || '—')}</td>
+        <td>${fmtHours(r.hours)}h<div class="muted">${r.days} dia(s) · ${r.patients} paciente(s)</div></td>
+        <td>${money(r.rate)}</td>
+        <td class="num"><b>${money(r.total)}</b></td>
+        <td>${r.paid ? 'Pago' : 'Pendente'}</td>
+      </tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="2">Total do mês</td><td>${fmtHours(totalHours)}h</td><td></td><td class="num">${money(totalPay)}</td><td></td></tr></tfoot>
+    </table>
+    <div class="sign"><div>Conferido por</div><div>Data</div><div>Responsável financeiro</div></div>`;
+    openPrintDoc({ title: `Fechamento financeiro · ${monthLabel(ym)}`, subtitle: 'Valores calculados pelas horas lançadas na escala', body, landscape: false });
+  }
+
+  function printScale() {
+    const ym = state.month;
+    const dim = daysInMonth(ym);
+    const active = state.data.patients.filter((p) => p.status === 'ativo');
+    if (!active.length) { toast('Cadastre pacientes antes de imprimir.', 'error'); return; }
+    const blocks = active.map((p) => {
+      const lines = [];
+      for (let day = 1; day <= dim; day++) {
+        const iso = `${ym}-${pad2(day)}`;
+        const list = shiftsOn(p.id, iso);
+        if (!list.length) continue;
+        const hours = list.reduce((n, s) => n + hoursOfShift(s), 0);
+        lines.push(`<tr><td>${pad2(day)} ${weekdayOf(iso)}</td><td>${list.map((s) => `${esc(getTech(s.technicianId)?.name || '—')} (${shiftTimeLabel(s)})`).join('<br>')}</td><td class="num">${fmtHours(hours)}h</td></tr>`);
+      }
+      return `<section class="pd-block"><h2>${esc(p.name)}</h2>
+        <p class="pd-meta">${MODALITY[p.modality]?.label || ''} · ${(p.technicianIds || []).length} profissional(is) na equipe</p>
+        ${lines.length ? `<table><thead><tr><th style="width:18mm">Dia</th><th>Profissionais e horários</th><th class="num" style="width:16mm">Horas</th></tr></thead><tbody>${lines.join('')}</tbody></table>` : '<p class="empty-row">Sem lançamentos neste mês.</p>'}
+      </section>`;
+    }).join('');
+    openPrintDoc({ title: `Escala · ${monthLabel(ym)}`, subtitle: 'Profissionais e horários por paciente', body: blocks, landscape: true });
+  }
+
+  const ADMIN_TABS = [
+    { key: 'patients', label: 'Pacientes', icon: 'users', countId: 'navPatientCount' },
+    { key: 'techniques', label: 'Profissionais', icon: 'id', countId: 'navTechCount' },
+    { key: 'notebooks', label: 'Cadernos', icon: 'book', countId: 'navNotebookCount' }
+  ];
+
+  function adminTabsHTML() {
+    return `<div class="subtabs" role="tablist" aria-label="Áreas do administrativo">
+      ${ADMIN_TABS.map((t) => `<button class="subtab ${state.adminTab === t.key ? 'active' : ''}" role="tab" aria-selected="${state.adminTab === t.key}" data-action="admin-tab" data-tab="${t.key}">
+        ${icon(t.icon)} <span>${t.label}</span> <span class="nav-count" id="${t.countId}">0</span>
+      </button>`).join('')}
+    </div>`;
+  }
+
+  function viewAdministrativo() {
+    const tab = ADMIN_TABS.some((t) => t.key === state.adminTab) ? state.adminTab : 'patients';
+    state.adminTab = tab;
+    const renderTab = { patients: viewPatients, techniques: viewTechniques, notebooks: viewNotebooks }[tab] || viewPatients;
+    return `${adminTabsHTML()}${renderTab()}`;
+  }
+
+  function viewJuridico() {
+    return `
+      ${pageHead({
+        eyebrow: 'Jurídico e conformidade',
+        title: 'Jurídico <em>e documentação</em>',
+        sub: 'Contratos, termos, documentos dos pacientes e pendências legais em um só lugar.',
+        iconName: 'shield'
+      })}
+      <div class="grid grid-2">
+        <section class="card"><div class="card-head"><div><h2>Contratos e termos</h2><p>Estrutura inicial sugerida</p></div><span class="pill pill-gray">Em breve</span></div>
+          <div class="card-body"><ul class="plain-list">
+            <li><strong>Contrato de prestação de serviço</strong><span>por paciente, com modalidade 12h/24h e vigência</span></li>
+            <li><strong>Termo de consentimento</strong><span>autorização de cuidado e uso de dados (LGPD)</span></li>
+            <li><strong>Documentos da equipe</strong><span>COREN, identidade e certidões com validade</span></li>
+          </ul></div></section>
+        <section class="card"><div class="card-head"><div><h2>Pendências e vencimentos</h2><p>O que precisa de atenção</p></div></div>
+          <div class="card-body"><ul class="plain-list">
+            <li><strong>Semáforo de vencimento</strong><span>contratos e certidões a vencer nos próximos 30 dias</span></li>
+            <li><strong>Checklist por paciente</strong><span>documentos obrigatórios antes do início do cuidado</span></li>
+            <li><strong>Histórico de alterações</strong><span>quem alterou, quando e o que mudou</span></li>
+          </ul></div></section>
+      </div>
+      <p class="page-sub" style="margin-top:14px">Quer que eu comece pelos contratos por paciente ou pelo checklist de documentos da equipe?</p>`;
+  }
+
+  function viewMarketing() {
+    return `
+      ${pageHead({
+        eyebrow: 'Crescimento e relacionamento',
+        title: 'Marketing <em>e captação</em>',
+        sub: 'De onde vêm os pacientes, indicações e conteúdo para divulgar o home care.',
+        iconName: 'sparkles'
+      })}
+      <div class="grid grid-2">
+        <section class="card"><div class="card-head"><div><h2>Origem dos pacientes</h2><p>Estrutura inicial sugerida</p></div><span class="pill pill-gray">Em breve</span></div>
+          <div class="card-body"><ul class="plain-list">
+            <li><strong>Origem do contato</strong><span>indicação, hospital, convênio, redes sociais ou site</span></li>
+            <li><strong>Taxa de conversão</strong><span>contatos que viraram pacientes ativos</span></li>
+            <li><strong>Parcerias</strong><span>hospitais, clínicas e profissionais que indicam</span></li>
+          </ul></div></section>
+        <section class="card"><div class="card-head"><div><h2>Conteúdo e presença</h2><p>O que acompanhar</p></div></div>
+          <div class="card-body"><ul class="plain-list">
+            <li><strong>Calendário editorial</strong><span>datas de saúde já usadas no painel antigo</span></li>
+            <li><strong>Materiais</strong><span>posts, folders e apresentação para famílias</span></li>
+            <li><strong>Depoimentos</strong><span>autorizados e organizados por paciente</span></li>
+          </ul></div></section>
+      </div>
+      <p class="page-sub" style="margin-top:14px">Sugestão: começar registrando a origem de cada paciente no cadastro — isso já alimenta os indicadores de captação.</p>`;
+  }
+
+  /* =========================================================
      PACIENTES
      ========================================================= */
   function viewPatients() {
@@ -1421,7 +2030,7 @@
            <small class="${team.length === required ? 'ok' : 'warn'}">${team.length}/${required} técnicas</small>`
         : `<small class="warn">sem equipe</small>`;
       return `<tr data-action="view-patient" data-id="${p.id}">
-        <td class="check-col"><label class="check-wrap"><input type="checkbox" class="row-check" data-select-patient="${p.id}" ${sel.has(p.id) ? 'checked' : ''} /></label></td>
+        <td class="check-col"><label class="check-wrap"><input type="checkbox" class="row-check" data-select-patient="${p.id}" aria-label="Selecionar ${esc(p.name)}" ${sel.has(p.id) ? 'checked' : ''} /></label></td>
         <td>
           <div class="cell-person">${avatar(p.name)}
             <span class="who"><strong>${esc(p.name)}</strong>
@@ -1445,7 +2054,7 @@
 
     const table = list.length ? `<div class="table-wrap"><table class="data">
       <thead><tr>
-        <th class="check-col"><label class="check-wrap"><input type="checkbox" class="select-all" data-select-all="patients" ${allSel ? 'checked' : ''} /></label></th>
+        <th class="check-col"><label class="check-wrap"><input type="checkbox" class="select-all" data-select-all="patients" aria-label="Selecionar todos os pacientes" ${allSel ? 'checked' : ''} /></label></th>
         <th>Paciente</th><th>Contato / convênio</th><th>Modalidade</th><th>Equipe</th><th>Escala do mês</th><th>Status</th><th style="text-align:right">Ações</th>
       </tr></thead>
       <tbody>${rows}</tbody>
@@ -1516,10 +2125,10 @@
 
     const rows = list.map((t) => {
       const shifts = d.shifts.filter((s) => s.technicianId === t.id && s.date.startsWith(ym));
-      const count = shifts.reduce((n, s) => n + weight(s.shift), 0);
+      const count = shifts.reduce((n, s) => n + hoursOfShift(s), 0);
       const patients = new Set(shifts.map((s) => s.patientId));
       return `<tr data-action="view-technician" data-id="${t.id}">
-        <td class="check-col"><label class="check-wrap"><input type="checkbox" class="row-check" data-select-tech="${t.id}" ${sel.has(t.id) ? 'checked' : ''} /></label></td>
+        <td class="check-col"><label class="check-wrap"><input type="checkbox" class="row-check" data-select-tech="${t.id}" aria-label="Selecionar ${esc(t.name)}" ${sel.has(t.id) ? 'checked' : ''} /></label></td>
         <td>
           <div class="cell-person">${avatar(t.name)}
             <span class="who"><strong>${esc(t.name)}</strong><small>${esc(t.role || 'Técnica de enfermagem')}</small></span>
@@ -1527,9 +2136,9 @@
         </td>
         <td><b style="font-variant-numeric:tabular-nums">${esc(t.coren || '—')}</b></td>
         <td>${esc(t.phone || '—')}<br><small style="color:var(--muted-2)">${esc(t.email || 'sem e-mail')}</small></td>
-        <td>${money(t.shiftValue)}</td>
+        <td>${money(rateOf(t))}<small style="color:var(--muted-2)">/h</small></td>
         <td>${patients.size} paciente${patients.size === 1 ? '' : 's'}</td>
-        <td><b>${count}</b> plantões<br><small style="color:var(--muted-2)">${money(count * (Number(t.shiftValue) || 0))}</small></td>
+        <td><b>${fmtHours(count)}h</b><br><small style="color:var(--muted-2)">${money(count * rateOf(t))}</small></td>
         <td>${statusPill(t.status)}</td>
         <td>
           <div class="row-actions">
@@ -1543,30 +2152,30 @@
 
     const table = list.length ? `<div class="table-wrap"><table class="data">
       <thead><tr>
-        <th class="check-col"><label class="check-wrap"><input type="checkbox" class="select-all" data-select-all="techs" ${allSel ? 'checked' : ''} /></label></th>
-        <th>Técnica</th><th>COREN/RS</th><th>Contato</th><th>Valor plantão</th><th>Pacientes</th><th>Escala do mês</th><th>Status</th><th style="text-align:right">Ações</th>
+        <th class="check-col"><label class="check-wrap"><input type="checkbox" class="select-all" data-select-all="techs" aria-label="Selecionar todos os profissionais" ${allSel ? 'checked' : ''} /></label></th>
+        <th>Profissional</th><th>COREN/RS</th><th>Contato</th><th>Valor / hora</th><th>Pacientes</th><th>Horas no mês</th><th>Status</th><th style="text-align:right">Ações</th>
       </tr></thead>
       <tbody>${rows}</tbody>
     </table></div>` : emptyState({
       iconName: q ? 'search' : 'id',
-      title: q ? 'Nenhuma técnica encontrada' : 'Cadastre a primeira técnica',
-      text: q ? `Não encontramos resultados para "${q}".` : 'Inclua nome, COREN, identidade e valor do plantão — ou importe direto da planilha.',
+      title: q ? 'Nenhum profissional encontrado' : 'Cadastre o primeiro profissional',
+      text: q ? `Não encontramos resultados para "${q}".` : 'Inclua nome, COREN, identidade e valor/hora — ou importe direto da planilha.',
       action: `<button class="btn btn-primary btn-sm" data-action="import-sheet">${icon('upload')} Importar da planilha</button>`
     });
 
     return `
       ${pageHead({
-        eyebrow: 'Cadastro de técnicas',
-        title: 'Técnicas de <em>enfermagem</em>',
-        sub: 'Ficha completa de cada profissional: identidade, COREN, contato e valor do plantão.',
+        eyebrow: 'Cadastro de profissionais',
+        title: 'Profissionais de <em>enfermagem</em>',
+        sub: 'Ficha completa de cada profissional: identidade, COREN, contato e valor/hora.',
         actions: `<button class="btn btn-ghost" data-action="import-sheet">${icon('upload')} Importar planilha</button>
-                  <button class="btn btn-primary" data-action="new-technician">${icon('plus')} Nova técnica</button>`
+                  <button class="btn btn-primary" data-action="new-technician">${icon('plus')} Novo profissional</button>`
       })}
 
       <div class="summary-bar" style="margin-bottom:16px">
-        <span class="sum-pill"><b>${d.technicians.length}</b> cadastradas</span>
-        <span class="sum-pill"><span class="pdot" style="background:#1fa85a"></span> <b>${d.technicians.filter((t) => t.status === 'ativo').length}</b> ativas</span>
-        <span class="sum-pill"><span class="pdot" style="background:#2a86d8"></span> <b>${monthCount(ym)}</b> plantões no mês</span>
+        <span class="sum-pill"><b>${d.technicians.length}</b> cadastrados</span>
+        <span class="sum-pill"><span class="pdot" style="background:#1fa85a"></span> <b>${d.technicians.filter((t) => t.status === 'ativo').length}</b> ativos</span>
+        <span class="sum-pill"><span class="pdot" style="background:#2a86d8"></span> <b>${fmtHours(d.shifts.filter((s) => s.date.startsWith(ym)).reduce((n, s) => n + hoursOfShift(s), 0))}h</b> no mês</span>
         <span class="sum-pill"><span class="pdot" style="background:#e81f76"></span> <b>${d.technicians.filter((t) => !t.cpf).length}</b> sem identidade preenchida</span>
       </div>
 
@@ -1749,7 +2358,8 @@
   /* =========================================================
      RELATÓRIOS
      ========================================================= */
-  function viewReports() {
+  // Relatórios antigos (substituídos pelo Financeiro).
+  function viewReportsLegacy() {
     const d = state.data;
     const ym = state.month;
     const total = monthCount(ym);
@@ -1779,8 +2389,8 @@
 
     return `
       ${pageHead({
-        eyebrow: 'Análise do cuidado',
-        title: 'Relatórios e <em>indicadores</em>',
+        eyebrow: 'Financeiro e custos',
+        title: 'Financeiro do <em>mês</em>',
         sub: `Leitura de ${monthLabel(ym).toLowerCase()}: plantões, custo por paciente e distribuição da equipe.`,
         actions: `<button class="btn btn-ghost" data-action="backup-json">${icon('download')} Backup</button>
                   <button class="btn btn-primary" data-action="export-scale">${icon('download')} Exportar escala</button>`
@@ -1920,18 +2530,18 @@
         <div class="form-section-title">Registro profissional</div>
         ${field('coren', 'COREN/RS', { value: t?.coren, placeholder: 'Ex.: 195.039', required: true, hint: 'Registro no Conselho Regional de Enfermagem' })}
         ${field('role', 'Função', { value: t?.role || ROLES[0], options: ROLES, required: true })}
-        ${field('shiftValue', 'Valor do plantão (R$)', { value: t?.shiftValue ?? 180, type: 'number', min: 0, step: '0.01', required: true })}
+        ${field('hourlyRate', 'Valor por hora (R$)', { value: t?.hourlyRate ?? DEFAULT_RATE, type: 'number', min: 0, step: '0.01', required: true, hint: 'O financeiro calcula horas trabalhadas × valor/hora. Ajuste quando tiver os valores oficiais.' })}
         ${field('status', 'Status', { value: t?.status || 'ativo', options: [{ value: 'ativo', label: 'Ativa' }, { value: 'inativo', label: 'Inativa' }] })}
         ${field('notes', 'Observações', { value: t?.notes, placeholder: 'Folguista, adaptação, restrições...', textarea: true, full: true })}
       </div>
     </form>`;
 
     openModal({
-      title: isEdit ? 'Editar técnica' : 'Nova técnica de enfermagem',
-      subtitle: isEdit ? 'Atualize identidade, COREN e valor do plantão.' : 'Preencha a ficha completa da profissional.',
+      title: isEdit ? 'Editar profissional' : 'Novo profissional',
+      subtitle: isEdit ? 'Atualize identidade, COREN e valor/hora.' : 'Preencha a ficha completa do profissional.',
       iconName: 'id', size: 'lg', body,
       foot: `<button class="btn btn-ghost" data-action="close-modal">Cancelar</button>
-             <button class="btn btn-primary" type="submit" form="formTechnician">${icon('check')} ${isEdit ? 'Salvar alterações' : 'Cadastrar técnica'}</button>`,
+             <button class="btn btn-primary" type="submit" form="formTechnician">${icon('check')} ${isEdit ? 'Salvar alterações' : 'Cadastrar profissional'}</button>`,
       onMount(overlay) {
         const phone = overlay.querySelector('[name="phone"]');
         phone.addEventListener('input', () => { phone.value = maskPhone(phone.value); });
@@ -1944,24 +2554,25 @@
   }
 
   function saveTechnician(form) {
-    if (!validate(form, ['name', 'coren', 'role', 'shiftValue'])) return;
+    if (!validate(form, ['name', 'coren', 'role', 'hourlyRate'])) return;
     const f = collect(form);
     const id = form.dataset.id;
     const existing = id ? getTech(id) : null;
+    const rate = Number(f.hourlyRate) || DEFAULT_RATE;
     const obj = {
       name: f.name, cpf: f.cpf, rg: f.rg, birth: f.birth, phone: f.phone, email: f.email,
       admission: f.admission, address: f.address, city: f.city,
-      coren: f.coren, role: f.role, shiftValue: Number(f.shiftValue) || 0,
+      coren: f.coren, role: f.role, hourlyRate: rate, shiftValue: Math.round(rate * 12 * 100) / 100,
       status: f.status, notes: f.notes
     };
     if (existing) {
       Object.assign(existing, obj);
       log('edit', `Ficha de <strong>${esc(obj.name)}</strong> atualizada.`);
-      toast('Técnica atualizada com sucesso.');
+      toast('Profissional atualizado com sucesso.');
     } else {
       state.data.technicians.push({ id: uid('f_'), createdAt: todayISO(), ...obj });
-      log('add', `Técnica <strong>${esc(obj.name)}</strong> cadastrada.`);
-      toast('Técnica cadastrada com sucesso.');
+      log('add', `Profissional <strong>${esc(obj.name)}</strong> cadastrado.`);
+      toast('Profissional cadastrado com sucesso.');
     }
     save(); closeModal(); render();
   }
@@ -1971,7 +2582,7 @@
     if (!t) return;
     const ym = ymOf(todayISO());
     const shifts = state.data.shifts.filter((s) => s.technicianId === id && s.date.startsWith(ym));
-    const count = shifts.reduce((n, s) => n + weight(s.shift), 0);
+    const count = shifts.reduce((n, s) => n + hoursOfShift(s), 0);
     const patients = [...new Set(shifts.map((s) => s.patientId))].map(getPatient).filter(Boolean);
 
     const body = `
@@ -1982,7 +2593,7 @@
           <p>${esc(t.role || 'Técnica de enfermagem')} · COREN/RS ${esc(t.coren || '—')}</p>
           <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
             ${statusPill(t.status)}
-            <span class="tag">${money(t.shiftValue)} / plantão</span>
+            <span class="tag">${money(rateOf(t))} / hora</span>
             ${t.notes ? `<span class="tag">${esc(t.notes)}</span>` : ''}
           </div>
         </div>
@@ -2000,8 +2611,8 @@
       <div class="detail-block">
         <h4>Escala de ${monthLabel(ym).toLowerCase()}</h4>
         <div class="detail-stats">
-          <div><strong>${count}</strong><span>plantões</span></div>
-          <div><strong>${money(count * (Number(t.shiftValue) || 0))}</strong><span>a receber</span></div>
+          <div><strong>${fmtHours(count)}h</strong><span>no mês</span></div>
+          <div><strong>${money(count * rateOf(t))}</strong><span>a receber</span></div>
           <div><strong>${patients.length}</strong><span>paciente(s)</span></div>
         </div>
       </div>
@@ -2009,17 +2620,17 @@
       <div class="history">
         <h4>Pacientes atendidos · ${patients.length}</h4>
         ${patients.length ? patients.map((p) => {
-          const n = shifts.filter((s) => s.patientId === p.id).reduce((a, s) => a + weight(s.shift), 0);
+          const n = shifts.filter((s) => s.patientId === p.id).reduce((a, s) => a + hoursOfShift(s), 0);
           return `<div class="history-row">
             ${avatar(p.name, 'sm')}
             <div class="hr-main"><strong>${esc(p.name)}</strong><small>${MODALITY[p.modality]?.label || ''}</small></div>
-            <span class="pill pill-gray">${n} plantões</span>
+            <span class="pill pill-gray">${fmtHours(n)}h</span>
           </div>`;
         }).join('') : '<p class="page-sub">Nenhum plantão lançado neste mês.</p>'}
       </div>`;
 
     openModal({
-      title: 'Ficha da técnica', subtitle: `Cadastrada em ${fmtDate(t.createdAt)}`, iconName: 'id', size: 'lg', body,
+      title: 'Ficha do profissional', subtitle: `Cadastrado em ${fmtDate(t.createdAt)}`, iconName: 'id', size: 'lg', body,
       foot: `<button class="btn btn-danger" data-action="delete-technician" data-id="${t.id}">${icon('trash')} Excluir</button>
              <span class="spacer"></span>
              <button class="btn btn-ghost" data-action="edit-technician" data-id="${t.id}">${icon('edit')} Editar</button>
@@ -2632,19 +3243,19 @@ on conflict (id) do nothing;</pre>
       </div>
 
       <div class="detail-stats">
-        <div><strong>${count}</strong><span>plantões em ${MONTHS[Number(ym.slice(5)) - 1]}</span></div>
+        <div><strong>${fmtHours(count)}h</strong><span>no mês</span></div>
         <div><strong>${money(cost)}</strong><span>custo no mês</span></div>
-        <div><strong>${team.length}/${required}</strong><span>técnicas na equipe</span></div>
+        <div><strong>${team.length}/${required}</strong><span>profissionais na equipe</span></div>
       </div>
 
       <div class="history" style="margin-top:6px">
         <h4>Equipe de cuidado</h4>
         ${team.length ? team.map((t) => `<div class="history-row">
           ${avatar(t.name, 'sm')}
-          <div class="hr-main"><strong>${esc(t.name)}</strong><small>COREN ${esc(t.coren || '—')} · ${esc(t.role || '')} · ${money(t.shiftValue)}/plantão</small></div>
+          <div class="hr-main"><strong>${esc(t.name)}</strong><small>COREN ${esc(t.coren || '—')} · ${esc(t.role || '')} · ${money(rateOf(t))}/hora</small></div>
           <button class="act-btn" data-action="view-technician" data-id="${t.id}" title="Ver ficha">${icon('chevron')}</button>
-        </div>`).join('') : '<p class="page-sub">Nenhuma técnica vinculada. Edite o paciente para montar a equipe.</p>'}
-        ${team.length < required ? `<p class="warn-text">${icon('alert')} Equipe incompleta: a modalidade ${MODALITY[p.modality].short} pede ${required} técnicas.</p>` : ''}
+        </div>`).join('') : '<p class="page-sub">Nenhum profissional vinculado. Edite o paciente para montar a equipe.</p>'}
+        ${team.length < required ? `<p class="warn-text">${icon('alert')} Equipe incompleta: a modalidade ${MODALITY[p.modality].short} pede ${required} profissionais.</p>` : ''}
       </div>
 
       <div class="detail-grid" style="margin-top:16px">
@@ -2799,9 +3410,11 @@ on conflict (id) do nothing;</pre>
     rows.forEach((r) => {
       let tech = state.data.technicians.find((t) => (r.coren && onlyDigits(t.coren) === onlyDigits(r.coren)) || t.name.toLowerCase() === r.name.toLowerCase());
       if (!tech) {
+        const rate = r.value != null && Number(r.value) > 0 ? Math.round((Number(r.value) / 12) * 100) / 100 : DEFAULT_RATE;
         tech = {
           id: uid('f_'), name: r.name, coren: r.coren || '', role: 'Técnica(o) de enfermagem',
-          shiftValue: r.value ?? 180, notes: r.obs || '', cpf: '', rg: '', birth: '', phone: '', email: '',
+          hourlyRate: rate, shiftValue: Math.round(rate * 12 * 100) / 100,
+          notes: r.obs || '', cpf: '', rg: '', birth: '', phone: '', email: '',
           address: '', city: 'Porto Alegre', admission: '', status: 'ativo', createdAt: todayISO()
         };
         state.data.technicians.push(tech);
@@ -2809,7 +3422,10 @@ on conflict (id) do nothing;</pre>
       } else {
         let changed = false;
         if (!tech.coren && r.coren) { tech.coren = r.coren; changed = true; }
-        if (r.value != null && Number(tech.shiftValue) !== r.value) { tech.shiftValue = r.value; changed = true; }
+        if (r.value != null && Number(r.value) > 0) {
+          const rate = Math.round((Number(r.value) / 12) * 100) / 100;
+          if (Number(tech.hourlyRate) !== rate) { tech.hourlyRate = rate; tech.shiftValue = r.value; changed = true; }
+        }
         if (r.obs && !tech.notes) { tech.notes = r.obs; changed = true; }
         if (changed) updated++;
       }
@@ -2826,9 +3442,14 @@ on conflict (id) do nothing;</pre>
         if (!existing.length) {
           for (let i = 0; i < r.count; i++) {
             const day = Math.floor((i * dim) / r.count) + 1;
+            const isNight = i % 2 === 1;
             state.data.shifts.push({
               id: uid('s_'), patientId: patient.id, technicianId: tech.id,
-              date: `${ym}-${pad2(day)}`, shift: i % 2 === 0 ? 'D' : 'N'
+              date: `${ym}-${pad2(day)}`,
+              start: isNight ? '19:00' : '07:00',
+              end: isNight ? '07:00' : '19:00',
+              hours: 12,
+              shift: isNight ? 'N' : 'D'
             });
             launched++;
           }
@@ -2956,9 +3577,10 @@ on conflict (id) do nothing;</pre>
         <h4>Seus dados</h4>
         <div class="settings-list">
           <div><span>Pacientes</span><b>${d.patients.length}</b></div>
-          <div><span>Técnicas de enfermagem</span><b>${d.technicians.length}</b></div>
-          <div><span>Plantões lançados</span><b>${d.shifts.length}</b></div>
+          <div><span>Profissionais</span><b>${d.technicians.length}</b></div>
+          <div><span>Lançamentos na escala</span><b>${d.shifts.length}</b></div>
           <div><span>Espaço utilizado</span><b>${(bytes / 1024).toFixed(1)} KB</b></div>
+          <div><span>Última alteração</span><b>${esc(d.updatedBy || '—')}${d.updatedAt ? ` · ${relTime(d.updatedAt)}` : ''}</b></div>
         </div>
       </div>
       ${cloudSettingsHTML()}
@@ -3042,12 +3664,12 @@ on conflict (id) do nothing;</pre>
   }
 
   function exportTechnicians() {
-    writeTechniciansCsv(state.data.technicians, `tecnicas-engenharia-da-saude-${todayISO()}.csv`, 'CSV de técnicas exportado.');
+    writeTechniciansCsv(state.data.technicians, `profissionais-engenharia-da-saude-${todayISO()}.csv`, 'CSV de profissionais exportado.');
   }
 
   function writeTechniciansCsv(list, filename, message) {
-    const rows = [['Nome', 'CPF', 'RG', 'Nascimento', 'COREN/RS', 'Função', 'Telefone', 'E-mail', 'Valor do plantão', 'Status']];
-    list.forEach((t) => rows.push([t.name, t.cpf, t.rg, t.birth, t.coren, t.role, t.phone, t.email, t.shiftValue, t.status]));
+    const rows = [['Nome', 'CPF', 'RG', 'Nascimento', 'COREN/RS', 'Função', 'Telefone', 'E-mail', 'Valor/hora', 'Status']];
+    list.forEach((t) => rows.push([t.name, t.cpf, t.rg, t.birth, t.coren, t.role, t.phone, t.email, rateOf(t), t.status]));
     download(filename, csv(rows), 'text/csv;charset=utf-8');
     if (message) toast(message);
   }
@@ -3059,27 +3681,53 @@ on conflict (id) do nothing;</pre>
 
   function exportScale() {
     const d = state.data;
-    const all = state.scalePatientId === 'all';
-    const patients = all ? d.patients.filter((p) => p.status === 'ativo') : [getPatient(state.scalePatientId)].filter(Boolean);
-    if (!patients.length) { toast('Selecione um paciente para exportar.', 'error'); return; }
     const ym = state.month;
-    const dim = daysInMonth(ym);
-    const head = ['Paciente', 'Profissional', 'COREN/RS', 'Plantões', 'Valor', 'Total', 'OBS'];
-    for (let day = 1; day <= dim; day++) head.push(`${pad2(day)} ${weekdayOf(`${ym}-${pad2(day)}`)}`);
-    const data = [head];
-    let count = 0, cost = 0;
-    patients.forEach((p) => {
-      scaleRows(p, ym).forEach((r) => {
-        count += r.count;
-        cost += r.total;
-        const line = [p.name, r.tech.name, r.tech.coren, r.count, r.tech.shiftValue, r.total, r.tech.notes || ''];
-        for (let day = 1; day <= dim; day++) line.push(SHIFTS[r.byDay[`${ym}-${pad2(day)}`]]?.short || '');
-        data.push(line);
-      });
+    const all = !state.scalePatientId || state.scalePatientId === 'all';
+    const patients = all
+      ? d.patients.filter((p) => p.status === 'ativo')
+      : [getPatient(state.scalePatientId)].filter(Boolean);
+    if (!patients.length) { toast('Selecione um paciente para exportar.', 'error'); return; }
+
+    const ids = new Set(patients.map((p) => p.id));
+    const list = d.shifts
+      .filter((s) => s.date.startsWith(ym) && ids.has(s.patientId))
+      .sort((a, b) => a.date.localeCompare(b.date) || startOfShift(a).localeCompare(startOfShift(b)));
+
+    if (!list.length) { toast('Nenhum lançamento neste mês para exportar.', 'error'); return; }
+
+    const rows = [['Paciente', 'Profissional', 'COREN/RS', 'Data', 'Início', 'Fim', 'Horas', 'Valor/hora', 'Total', 'Observação']];
+    let hours = 0;
+    let total = 0;
+    list.forEach((s) => {
+      const p = getPatient(s.patientId);
+      const t = getTech(s.technicianId);
+      const h = hoursOfShift(s);
+      const cost = shiftCost(s);
+      hours += h;
+      total += cost;
+      rows.push([
+        p?.name || '', t?.name || '', t?.coren || '', s.date,
+        startOfShift(s), endOfShift(s), h, rateOf(t), Math.round(cost * 100) / 100, s.note || ''
+      ]);
     });
-    data.push(['Total', '', '', count, '', cost, '']);
-    download(`escala-engenharia-de-saude-${ym}.csv`, csv(data), 'text/csv;charset=utf-8');
+    rows.push(['Total', '', '', '', '', '', Math.round(hours * 100) / 100, '', Math.round(total * 100) / 100, '']);
+
+    download(`escala-engenharia-de-saude-${ym}.csv`, csv(rows), 'text/csv;charset=utf-8');
     toast('Escala exportada em CSV.');
+  }
+
+  function exportPayrollCsv() {
+    const ym = state.month;
+    const rows = payrollRows(ym);
+    if (!rows.length) { toast('Nenhuma hora lançada neste mês.', 'error'); return; }
+    const data = [['Profissional', 'COREN/RS', 'Função', 'Horas', 'Dias', 'Pacientes', 'Valor/hora', 'Total a pagar', 'Status']];
+    rows.forEach((r) => data.push([
+      r.tech.name, r.tech.coren || '', r.tech.role || '', r.hours, r.days, r.patients,
+      r.rate, r.total, r.paid ? 'Pago' : 'Pendente'
+    ]));
+    data.push(['Total', '', '', rows.reduce((n, r) => n + r.hours, 0), '', '', '', rows.reduce((n, r) => n + r.total, 0), '']);
+    download(`fechamento-engenharia-de-saude-${ym}.csv`, csv(data), 'text/csv;charset=utf-8');
+    toast('Fechamento exportado em CSV.');
   }
 
   function backupJSON() {
@@ -3181,6 +3829,8 @@ on conflict (id) do nothing;</pre>
      ========================================================= */
   const ACTIONS = {
     'import-sheet': () => openImportSheet(),
+    'admin-tab': (el) => { state.adminTab = el.dataset.tab; render(); },
+    'soon': (el) => toast(`A área de ${el.dataset.area || 'novidades'} está sendo preparada. Em breve.`, 'info'),
     'new-patient': () => openPatientForm(),
     'edit-patient': (el) => openPatientForm(getPatient(el.dataset.id)),
     'view-patient': (el) => openPatientDetail(el.dataset.id),
@@ -3239,16 +3889,26 @@ on conflict (id) do nothing;</pre>
       if (!patientId || patientId === 'all') return;
       const existing = state.data.shifts.find((s) => s.patientId === patientId && s.technicianId === techId && s.date === date);
       if (!existing) {
-        state.data.shifts.push({ id: uid('s_'), patientId, technicianId: techId, date, shift: 'D' });
+        state.data.shifts.push({ id: uid('s_'), patientId, technicianId: techId, date, shift: 'D', start: '07:00', end: '19:00', hours: 12 });
       } else if (existing.shift === 'D') {
         existing.shift = 'N';
+        existing.start = '19:00'; existing.end = '07:00'; existing.hours = 12;
       } else if (existing.shift === 'N') {
         existing.shift = '24';
+        existing.start = '07:00'; existing.end = '07:00'; existing.hours = 24;
       } else {
         state.data.shifts = state.data.shifts.filter((s) => s.id !== existing.id);
       }
       save(); render();
     },
+
+    'scale-day': (el) => openScaleDay(el.dataset.patient, el.dataset.date),
+    'add-shift': (el) => addShift(el.dataset.patient, el.dataset.date),
+    'remove-shift': (el) => removeShift(el.dataset.id),
+    'toggle-paid': (el) => togglePaid(el.dataset.tech, el.dataset.ym),
+    'print-scale': () => printScale(),
+    'print-payroll': () => printPayroll(),
+    'export-payroll': () => exportPayrollCsv(),
 
     'month-prev': () => { state.month = shiftMonth(state.month, -1); render(); },
     'month-next': () => { state.month = shiftMonth(state.month, 1); render(); },
@@ -3303,24 +3963,24 @@ on conflict (id) do nothing;</pre>
   };
 
   /* ---------------- Navegação e render ---------------- */
-  const VIEWS = ['dashboard', 'scales', 'notebooks', 'patients', 'techniques', 'reports'];
-  const CRUMBS = { dashboard: 'Painel', scales: 'Escalas', notebooks: 'Cadernos', patients: 'Pacientes', techniques: 'Técnicas', reports: 'Relatórios' };
+  const VIEWS = ['administrativo', 'financeiro', 'scales', 'juridico', 'marketing'];
+  const CRUMBS = { administrativo: 'Administrativo', financeiro: 'Financeiro', scales: 'Escalas', juridico: 'Jurídico', marketing: 'Marketing' };
 
   const views = {
-    dashboard: viewDashboard,
+    administrativo: viewAdministrativo,
+    financeiro: viewFinanceiro,
     scales: viewScales,
-    notebooks: viewNotebooks,
-    patients: viewPatients,
-    techniques: viewTechniques,
-    reports: viewReports
+    juridico: viewJuridico,
+    marketing: viewMarketing
   };
 
   function go(view) {
-    if (!VIEWS.includes(view)) view = 'dashboard';
+    if (!VIEWS.includes(view)) view = 'administrativo';
     state.view = view;
     state.selectedPatients.clear();
     state.selectedTechs.clear();
     closeSearchPop();
+    if (location.hash !== `#${view}`) history.replaceState(null, '', `#${view}`);
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     closeDrawer();
@@ -3352,7 +4012,7 @@ on conflict (id) do nothing;</pre>
   function updateChrome() {
     $$('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.nav === state.view));
     const crumb = $('#crumbCurrent');
-    if (crumb) crumb.textContent = CRUMBS[state.view] || 'Painel';
+    if (crumb) crumb.textContent = CRUMBS[state.view] || 'Administrativo';
     const pCount = $('#navPatientCount'); if (pCount) pCount.textContent = state.data.patients.length;
     const tCount = $('#navTechCount'); if (tCount) tCount.textContent = state.data.technicians.length;
     const nCount = $('#navNotebookCount'); if (nCount) nCount.textContent = (state.data.sheet?.rows || []).length;
@@ -3493,7 +4153,7 @@ on conflict (id) do nothing;</pre>
   $('#globalSearch')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       const q = e.target.value.trim();
-      if (q) { state.patientQuery = q; go('patients'); }
+      if (q) { state.patientQuery = q; state.adminTab = 'patients'; go('administrativo'); }
     }
   });
 
@@ -3523,6 +4183,17 @@ on conflict (id) do nothing;</pre>
     }
   });
 
+  /* Link direto por #hash (também usado pelos atalhos do PWA) */
+  const HASH_ALIASES = { dashboard: 'administrativo', patients: 'administrativo', techniques: 'administrativo', notebooks: 'administrativo', reports: 'financeiro' };
+  const initialHash = (location.hash || '').replace(/^#/, '');
+  if (HASH_ALIASES[initialHash]) {
+    state.view = HASH_ALIASES[initialHash];
+    if (['patients', 'techniques', 'notebooks'].includes(initialHash)) state.adminTab = initialHash;
+  } else if (VIEWS.includes(initialHash)) {
+    state.view = initialHash;
+  }
+  if (location.hash !== `#${state.view}`) history.replaceState(null, '', `#${state.view}`);
+
   ensureSearchPop();
   try { localStorage.removeItem('engenhariaSaude.admin.v1'); } catch (e) { /* versão anterior */ }
   if (!storageAvailable()) {
@@ -3542,4 +4213,12 @@ on conflict (id) do nothing;</pre>
   setInterval(() => {
     if (cloudOn() && sessionUser() && document.visibilityState === 'visible') cloudPull(true);
   }, 20000);
+
+  /* PWA · instalável e offline (só em https ou localhost) */
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+        .catch((err) => console.warn('Service worker não registrado.', err));
+    });
+  }
 })();

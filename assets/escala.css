@@ -83,7 +83,7 @@ table.sheet .col-tech { position: sticky; left: 190px; z-index: 2; }
 table.sheet thead .col-patient, table.sheet thead .col-tech { z-index: 5; }
 table.sheet tfoot .col-patient, table.sheet tfoot .col-tech { z-index: 4; }
 .col-patient .who { max-width: 165px; }
-.col-patient .who small.sub { color: var(--pink); font-weight: 700; margin-top: 1px; }
+.col-patient .who small.sub { color: var(--pink-ink); font-weight: 700; margin-top: 1px; }
 table.sheet th.col-patient { width: 190px; min-width: 190px; }
 .col-tech { padding-left: 10px !important; }
 .col-tech .who { max-width: 170px; }
@@ -127,7 +127,7 @@ table.sheet tfoot .col-tech { padding-left: 10px !important; font-size: 11px; te
   background: var(--blue-soft); color: #1d6fb5;
 }
 .lg-chip.N { background: var(--purple-soft); color: #6544c4; }
-.lg-chip.s24 { width: 26px; background: var(--teal-soft); color: #0f8282; }
+.lg-chip.s24 { width: 26px; background: var(--teal-soft); color: #0b6b6b; }
 .legend-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--muted-2); font-weight: 600; }
 .legend-hint svg { width: 12px; height: 12px; color: var(--pink); }
 
@@ -245,11 +245,11 @@ table.sheet tfoot .col-tech { padding-left: 10px !important; font-size: 11px; te
   transition: background .12s, border-color .12s, color .12s;
 }
 .cal-cell:hover { background: var(--cream); }
-.cal-cell.out { color: var(--muted-2); opacity: .45; }
+.cal-cell.out { color: var(--muted); }
 .cal-cell.has-date { font-weight: 800; background: #fdfaf6; }
 .cal-cell.selected { border-color: rgba(232, 31, 118, .45); background: #fff; }
-.cal-cell.today { background: var(--pink); color: #fff; box-shadow: 0 8px 16px -8px rgba(232, 31, 118, .7); }
-.cal-cell.today:hover { background: var(--pink); }
+.cal-cell.today { background: var(--pink-ink); color: #fff; box-shadow: 0 8px 16px -8px rgba(232, 31, 118, .7); }
+.cal-cell.today:hover { background: var(--pink-ink); }
 .cal-num { line-height: 1; }
 .cal-dots { display: flex; gap: 2px; height: 4px; }
 .cal-dot { width: 5px; height: 5px; border-radius: 50%; display: block; }
@@ -258,7 +258,7 @@ table.sheet tfoot .col-tech { padding-left: 10px !important; font-size: 11px; te
   display: flex; gap: 8px; align-items: flex-start; max-width: 424px; margin: 12px auto 0;
   padding-top: 10px; border-top: 1px dashed var(--line); font-size: 11.2px;
 }
-.cal-foot-date { flex: none; font-weight: 800; color: var(--pink); }
+.cal-foot-date { flex: none; font-weight: 800; color: var(--pink-ink); }
 .cal-foot-text { color: var(--muted); line-height: 1.45; }
 
 .date-list { display: flex; flex-direction: column; gap: 1px; }
@@ -432,3 +432,103 @@ table.excel .ex-corner { position: sticky; left: 0; z-index: 4; background: #f7f
   line-height: 1.55; white-space: pre-wrap; color: var(--ink-2);
   overflow-x: auto; max-height: 220px;
 }
+/* =========================================================
+   Escala por horas · grade paciente × dias
+   ========================================================= */
+.grid-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.grid-scroll { overflow: auto; max-height: calc(100vh - 290px); }
+table.grid-sheet {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
+  font-size: 11px;
+}
+table.grid-sheet th,
+table.grid-sheet td {
+  border-bottom: 1px solid var(--line-soft);
+  border-right: 1px solid var(--line-soft);
+  padding: 0;
+  vertical-align: top;
+}
+table.grid-sheet thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #fff;
+  padding: 6px 2px;
+}
+table.grid-sheet .gpatient {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #fff;
+  width: 214px;
+  min-width: 214px;
+  padding: 9px 12px !important;
+  text-align: left;
+  border-right: 1px solid var(--line);
+}
+table.grid-sheet thead .gpatient { z-index: 6; }
+table.grid-sheet tfoot .gpatient { z-index: 5; background: #fdfaf6; }
+table.grid-sheet tfoot tr td { background: #fdfaf6; border-bottom: 0; }
+.gday { width: 76px; min-width: 76px; text-align: center; }
+.gday .dnum { display: block; font-size: 10.4px; font-weight: 800; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.gday .dwk { display: block; font-size: 8px; color: var(--muted-2); text-transform: uppercase; letter-spacing: .3px; }
+.gday.weekend, .gtd.weekend { background: #faf5ed; }
+.gday.today, .gtd.today { background: var(--pink-soft); }
+.gtd { width: 76px; min-width: 76px; }
+.gcell {
+  width: 100%;
+  min-height: 62px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background .14s;
+}
+.gcell:hover { background: rgba(232, 31, 118, .06); }
+.gcell.empty { align-items: center; justify-content: center; }
+.gcell.empty .gplus { opacity: 0; color: var(--pink); font-size: 16px; font-weight: 800; }
+.gcell.empty:hover .gplus { opacity: 1; }
+.gcell small { margin-top: auto; font-size: 8.4px; font-weight: 700; color: var(--muted-2); padding-left: 2px; }
+.gchip {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 2px 4px;
+  border-radius: 5px;
+  background: var(--blue-soft);
+  color: #1d6fb5;
+  line-height: 1.15;
+  overflow: hidden;
+}
+.gchip b { font-size: 8.8px; font-weight: 800; letter-spacing: .2px; }
+.gchip i { font-style: normal; font-size: 7.8px; font-weight: 600; white-space: nowrap; }
+.gchip.N { background: var(--purple-soft); color: #5b3fb0; }
+.gchip.s24 { background: var(--teal-soft); color: #0b6b6b; }
+.gmore { font-size: 8px; font-weight: 800; color: var(--muted); padding-left: 2px; }
+.gsum { display: block; margin-top: 5px; font-size: 9.6px; font-weight: 700; color: var(--pink-ink); }
+.gfh { display: block; padding: 8px 0; text-align: center; font-size: 9.4px; font-weight: 800; color: var(--muted); }
+
+/* Modal do dia */
+.day-list { display: flex; flex-direction: column; gap: 6px; }
+.day-shift { display: flex; align-items: center; gap: 9px; padding: 7px 9px; background: var(--cream); border: 1px solid var(--line-soft); border-radius: 10px; }
+.ds-main { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.3; }
+.ds-main strong { font-size: 12.2px; }
+.ds-main small { font-size: 10.4px; color: var(--muted); }
+.shift-preview { margin-top: 10px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.shift-preview svg { width: 14px; height: 14px; }
+.shift-preview b { color: var(--ink); }

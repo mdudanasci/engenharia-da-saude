@@ -6,8 +6,8 @@
 :root {
   --ink: #122a35;
   --ink-2: #274450;
-  --muted: #6b818c;
-  --muted-2: #8fa3ad;
+  --muted: #546b76;
+  --muted-2: #556b79;
   --cream: #fbf7f1;
   --cream-2: #f5eee4;
   --surface: #ffffff;
@@ -15,6 +15,7 @@
   --line-soft: #f3ece3;
 
   --pink: #e81f76;
+  --pink-ink: #c41563;
   --pink-2: #f2458a;
   --coral: #f26b5b;
   --yellow: #f7b733;
@@ -268,7 +269,7 @@ svg { width: 18px; height: 18px; flex: none; }
 .btn-lg { height: 46px; padding: 0 20px; font-size: 14px; border-radius: 13px; }
 .btn-block { width: 100%; }
 .btn[disabled] { opacity: .55; pointer-events: none; }
-.link-btn { font-size: 12.2px; font-weight: 700; color: var(--pink); display: inline-flex; align-items: center; gap: 4px; }
+.link-btn { font-size: 12.2px; font-weight: 700; color: var(--pink-ink); display: inline-flex; align-items: center; gap: 4px; }
 .link-btn svg { width: 13px; height: 13px; }
 .link-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
 
@@ -295,7 +296,7 @@ svg { width: 18px; height: 18px; flex: none; }
 }
 .card-pad { padding: 20px 22px; }
 .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 18px 22px 0; }
-.card-head h3 { font-size: 15px; font-weight: 800; letter-spacing: -.2px; }
+.card-head h2, .card-head h3 { font-size: 15px; font-weight: 800; letter-spacing: -.2px; }
 .card-head p { font-size: 11.8px; color: var(--muted-2); margin-top: 2px; }
 .card-body { padding: 18px 22px 20px; }
 
@@ -402,7 +403,7 @@ table.data tbody tr:last-child td { border-bottom: 0; }
 }
 .pill .pdot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .pill-green { background: var(--green-soft); color: #157a42; }
-.pill-pink { background: var(--pink-soft); color: var(--pink); }
+.pill-pink { background: var(--pink-soft); color: var(--pink-ink); }
 .pill-blue { background: var(--blue-soft); color: #1d6fb5; }
 .pill-yellow { background: var(--yellow-soft); color: #b57a06; }
 .pill-purple { background: var(--purple-soft); color: #6544c4; }
@@ -652,7 +653,7 @@ table.data tbody tr:last-child td { border-bottom: 0; }
 .empty { text-align: center; padding: 48px 20px; }
 .empty .empty-icon { width: 62px; height: 62px; margin: 0 auto 14px; border-radius: 20px; display: grid; place-items: center; background: var(--pink-soft); color: var(--pink); }
 .empty .empty-icon svg { width: 27px; height: 27px; }
-.empty h3 { font-family: var(--font-display); font-size: 21px; font-weight: 600; letter-spacing: -.3px; }
+.empty h2, .empty h3 { font-family: var(--font-display); font-size: 21px; font-weight: 600; letter-spacing: -.3px; }
 .empty p { font-size: 12.6px; color: var(--muted); margin: 5px auto 16px; max-width: 40ch; }
 
 /* ================= Barra de resumo ================= */
@@ -759,3 +760,76 @@ table.data tbody tr:last-child td { border-bottom: 0; }
 
 
 
+
+/* =========================================================
+   Abas internas do Administrativo
+   ========================================================= */
+.subtabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+  padding: 5px;
+  background: var(--cream-2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background .16s, color .16s, box-shadow .16s;
+}
+.subtab svg { width: 15px; height: 15px; }
+.subtab:hover { color: var(--ink); }
+.subtab.active {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: var(--shadow-xs);
+}
+.subtab .nav-count { margin-left: 2px; }
+@media (max-width: 540px) {
+  .subtabs { display: flex; width: 100%; }
+  .subtab { flex: 1; justify-content: center; padding: 8px 10px; }
+  .subtab span:nth-child(2) { display: none; }
+}
+
+/* Listas de sugest�es (Jur�dico / Marketing) */
+.plain-list { display: flex; flex-direction: column; gap: 12px; }
+.plain-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 16px;
+  position: relative;
+}
+.plain-list li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--pink);
+}
+.plain-list li strong { font-size: 12.8px; color: var(--ink); }
+.plain-list li span { font-size: 11.8px; color: var(--muted); line-height: 1.5; }
+
+/* Extras do financeiro */
+.pill-yellow { background: var(--yellow-soft); color: #8a5a00; }
+.hbar-sub { display: block; margin-top: 3px; font-size: 9.6px; color: var(--muted-2); }
+.settings-list { display: flex; flex-direction: column; }
+.settings-list > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 12px; color: var(--muted); }
+.settings-list > div:last-child { border-bottom: 0; }
+.settings-list b { font-size: 12.2px; color: var(--ink); }
